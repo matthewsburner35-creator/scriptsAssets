@@ -1,0 +1,5394 @@
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+local HttpService = game:GetService("HttpService")
+local TextService = game:GetService("TextService")
+local Icons
+do
+	local loaded, result = pcall(function()
+		return loadstring(game:HttpGet("https://molto.pages.dev/source.lua"))()
+	end)
+	if loaded and type(result) == "table" then
+		Icons = result
+	else
+		Icons = {
+			SetProvider = function()
+			end,
+			SetIcon = function()
+			end
+		}
+	end
+	pcall(Icons.SetProvider, "lucide")
+	local rawSetIcon = Icons.SetIcon
+	Icons.SetIcon = function(...)
+		pcall(rawSetIcon, ...)
+	end
+end
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+local guiParent = playerGui
+if type(gethui) == "function" then
+	local ok, hiddenGui = pcall(gethui)
+	if ok and typeof(hiddenGui) == "Instance" then
+		guiParent = hiddenGui
+	end
+end
+local font = Enum.Font.BuilderSansMedium
+local white = Color3.new(1, 1, 1)
+local colors = {
+	background = Color3.fromRGB(4, 5, 7),
+	header = Color3.fromRGB(8, 9, 12),
+	row = Color3.fromRGB(11, 12, 15),
+	rowHover = Color3.fromRGB(18, 20, 24),
+	settings = Color3.fromRGB(6, 7, 9),
+	track = Color3.fromRGB(22, 24, 29),
+	optionHover = Color3.fromRGB(31, 34, 40),
+	accent = Color3.fromRGB(53, 67, 87),
+	text = white,
+	textDim = Color3.fromRGB(220, 222, 226),
+}
+local accent = ColorSequence.new(colors.accent, colors.accent)
+local columnWidth = 176
+local columnGap = 24
+local headerHeight = 40
+local headerGap = 10
+local bodyPadding = 10
+local rowHeight = 34
+local rowGap = 6
+local maxRows = 12
+local settingsGap = 6
+local settingsRowPadding = 12
+local settingsRowGap = 10
+local glowOn = 0.3
+local toggleHeight = 24
+local dropdownHead = 28
+local dropdownGap = 5
+local optionHeight = 26
+local optionGap = 4
+local dropdownMaxVisible = 5
+local pickerHead = 24
+local pickerGap = 8
+local pickerSv = 120
+local pickerHue = 18
+local pickerBottom = 10
+local settingsMaxHeight = 320
+local settingsTextWidth = columnWidth - bodyPadding * 2 - 24
+local topOffset = 120
+local bottomReserved = 110
+local searchTop = 28
+local searchHeight = 40
+local searchWidth = 320
+local searchMaxHeight = 380
+local maxResults = 8
+local dockWidth = 360
+local dockHeight = 44
+local dockBottom = 28
+local notificationMinWidth = 170
+local notificationMaxWidth = 520
+local notificationHeight = 44
+local notificationTextSize = 15
+local notificationBrandSize = 16
+local notificationLifetime = 3.6
+local notificationMax = 4
+local maxDisplayOrder = 2147483647
+local categoryNames = {
+	"Combat",
+	"Misc",
+	"Client",
+	"Render",
+	"Movement",
+	"Player",
+	"World",
+	"Exploits"
+}
+local configFolder = "ClickGui"
+local configFile = configFolder .. "/config.json"
+local function readConfig()
+	if not (isfile and readfile) then
+		return {}
+	end
+	local ok, data = pcall(function()
+		if isfile(configFile) then
+			return HttpService:JSONDecode(readfile(configFile))
+		end
+		return nil
+	end)
+	if ok and type(data) == "table" then
+		return data
+	end
+	return {}
+end
+local function writeConfig(data)
+	if not writefile then
+		return
+	end
+	pcall(function()
+		if makefolder and isfolder and not isfolder(configFolder) then
+			makefolder(configFolder)
+		end
+		writefile(configFile, HttpService:JSONEncode(data))
+	end)
+end
+local config = readConfig()
+local savedPositions = type(config.positions) == "table" and config.positions or {}
+local profiles = type(config.profiles) == "table" and config.profiles or {}
+local currentProfile = type(config.profile) == "string" and config.profile or "Default"
+local guiSettings = type(config.guiSettings) == "table" and config.guiSettings or {}
+local userScale = math.clamp(tonumber(guiSettings.scale) or 1, 0.65, 1.2)
+local backdropEnabled = guiSettings.backdrop ~= false
+local blurBackground = guiSettings.blurBackground == true
+local notificationsEnabled = guiSettings.notifications ~= false
+if type(profiles[currentProfile]) ~= "table" then
+	profiles[currentProfile] = {
+		enabled = {},
+		settings = {}
+	}
+end
+local initialized = false
+local loadingProfile = false
+local guiVisible = false
+local requestSave
+local refreshArrayList
+local pushNotification
+local showTooltip
+local hideTooltip
+local cursorTargets = setmetatable({}, {
+	__mode = "k"
+})
+local function new(class, props, parent)
+	local inst = Instance.new(class)
+	for key, value in pairs(props) do
+		inst[key] = value
+	end
+	if inst:IsA("GuiObject") then
+		inst.BorderSizePixel = 0
+	end
+	if inst:IsA("TextLabel") or inst:IsA("TextButton") or inst:IsA("TextBox") then
+		inst.TextScaled = false
+		inst.TextStrokeTransparency = 1
+		if props.Font == nil then
+			inst.Font = font
+		end
+	end
+	if class == "TextButton" or class == "ImageButton" then
+		if props.Active == nil then
+			inst.Active = true
+		end
+		if props.Selectable == nil then
+			inst.Selectable = false
+		end
+		inst.MouseEnter:Connect(function()
+			cursorTargets[inst] = "button"
+		end)
+		inst.MouseLeave:Connect(function()
+			cursorTargets[inst] = nil
+		end)
+	elseif class == "TextBox" then
+		inst.MouseEnter:Connect(function()
+			cursorTargets[inst] = "text"
+		end)
+		inst.MouseLeave:Connect(function()
+			cursorTargets[inst] = nil
+		end)
+	end
+	inst.Parent = parent
+	return inst
+end
+local activeTweens = setmetatable({}, {
+	__mode = "k"
+})
+local function play(inst, props, duration, style)
+	local previous = activeTweens[inst]
+	if previous then
+		previous:Cancel()
+	end
+	local tween = TweenService:Create(
+		inst, TweenInfo.new(duration or 0.2, style or Enum.EasingStyle.Quint, Enum.EasingDirection.Out), props)
+	activeTweens[inst] = tween
+	local connection
+	connection = tween.Completed:Connect(function()
+		connection:Disconnect()
+		if activeTweens[inst] == tween then
+			activeTweens[inst] = nil
+		end
+	end)
+	tween:Play()
+	return tween
+end
+local function round(parent, radius)
+	return new("UICorner", {
+		CornerRadius = UDim.new(0, radius)
+	}, parent)
+end
+local function createChevron(parent, size, color, rotation)
+	local icon = new("TextLabel", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(size, size),
+		BackgroundTransparency = 1,
+		Text = "",
+		TextSize = size,
+		TextColor3 = color,
+		Rotation = rotation or 0,
+		ZIndex = (parent.ZIndex or 1) + 1,
+		Active = false,
+		Selectable = false,
+	}, parent)
+	Icons.SetIcon(icon, "chevron-right")
+	return icon
+end
+local function gradient(parent, sequence, rotation)
+	return new("UIGradient", {
+		Color = sequence,
+		Rotation = rotation
+	}, parent)
+end
+local function padding(parent, left, right, top, bottom)
+	return new("UIPadding", {
+		PaddingLeft = UDim.new(0, left),
+		PaddingRight = UDim.new(0, right),
+		PaddingTop = UDim.new(0, top),
+		PaddingBottom = UDim.new(0, bottom),
+	}, parent)
+end
+local function text(parent, content, size, color, alignment)
+	return new("TextLabel", {
+		BackgroundTransparency = 1,
+		Font = font,
+		Text = content,
+		TextSize = size,
+		TextColor3 = color,
+		TextXAlignment = alignment or Enum.TextXAlignment.Left,
+		TextScaled = false,
+		TextStrokeTransparency = 1,
+	}, parent)
+end
+local function settingLabelHeight(content, fontSize, width)
+	local bounds = TextService:GetTextSize(
+		tostring(content or ""), fontSize, font, Vector2.new(math.max(width, 40), 1000))
+	return math.clamp(math.ceil(bounds.Y) + 2, 20, 54)
+end
+local function isPress(input)
+	return input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch
+end
+local activeDrag
+UserInputService.InputChanged:Connect(function(input)
+	if activeDrag and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+		activeDrag.onMove(input)
+	end
+end)
+UserInputService.InputEnded:Connect(function(input)
+	if isPress(input) and activeDrag then
+		local finished = activeDrag
+		activeDrag = nil
+		if finished.onEnd then
+			finished.onEnd()
+		end
+	end
+end)
+UserInputService.WindowFocusReleased:Connect(function()
+	if activeDrag then
+		local finished = activeDrag
+		activeDrag = nil
+		if finished.onEnd then
+			finished.onEnd()
+		end
+	end
+end)
+local function dragTracker(onMove, onEnd)
+	local handle = {
+		onMove = onMove,
+		onEnd = onEnd
+	}
+	return function(value)
+		if value then
+			activeDrag = handle
+		elseif activeDrag == handle then
+			activeDrag = nil
+		end
+	end
+end
+local function createSwitch(parent, initialValue, callback, baseZIndex)
+	local z = baseZIndex or 1
+	local pill = new("TextButton", {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, 0, 0.5, 0),
+		Size = UDim2.fromOffset(38, 20),
+		BackgroundColor3 = colors.track,
+		AutoButtonColor = false,
+		Text = "",
+		ZIndex = z + 1,
+	}, parent)
+	round(pill, 6)
+	local fill = new("Frame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = colors.accent,
+		ZIndex = z + 1,
+	}, pill)
+	round(fill, 6)
+	local knob = new("Frame", {
+		AnchorPoint = Vector2.new(0, 0.5),
+		Size = UDim2.fromOffset(14, 14),
+		BackgroundColor3 = white,
+		ZIndex = z + 2,
+	}, pill)
+	round(knob, 7)
+	local on = initialValue
+	local function apply(animated)
+		local transparency = on and 0 or 1
+		local position = on and UDim2.new(1, - 17, 0.5, 0) or UDim2.new(0, 3, 0.5, 0)
+		if animated then
+			play(fill, {
+				BackgroundTransparency = transparency
+			})
+			play(knob, {
+				Position = position
+			})
+		else
+			fill.BackgroundTransparency = transparency
+			knob.Position = position
+		end
+	end
+	apply(false)
+	pill.Activated:Connect(function()
+		on = not on
+		apply(true)
+		callback(on)
+	end)
+	return {
+		set = function(value)
+			if on ~= value then
+				on = value
+				apply(true)
+			end
+		end,
+		get = function()
+			return on
+		end,
+	}
+end
+local function colorToHex(color)
+	return string.format("#%02X%02X%02X", math.round(color.R * 255), math.round(color.G * 255), math.round(color.B * 255))
+end
+local function normalizeSetting(cfg, value)
+	if cfg.type == "toggle" or cfg.type == "checkbox" then
+		if type(value) == "boolean" then
+			return value
+		end
+	elseif cfg.type == "slider" then
+		if type(value) == "number" then
+			return math.clamp(value, cfg.min, cfg.max)
+		end
+	elseif cfg.type == "text" then
+		if type(value) == "string" then
+			return value:sub(1, cfg.maxLength or 40)
+		end
+	elseif cfg.type == "mode" or cfg.type == "dropdown" then
+		if value ~= nil and table.find(cfg.options, value) then
+			return value
+		end
+	elseif cfg.type == "color" then
+		if typeof(value) == "Color3" then
+			return value
+		end
+		if type(value) == "string" then
+			local r, g, b = value:match("^#?(%x%x)(%x%x)(%x%x)$")
+			if r then
+				return Color3.fromRGB(tonumber(r, 16), tonumber(g, 16), tonumber(b, 16))
+			end
+		end
+	end
+	return cfg.default
+end
+local function serializeSetting(cfg, value)
+	if cfg.type == "color" and typeof(value) == "Color3" then
+		return colorToHex(value)
+	end
+	return value
+end
+local Module = {}
+Module.__index = Module
+function Module.new(name, settingsConfig, savedSettings)
+	local settings = {}
+	local config = settingsConfig or {}
+	for _, cfg in ipairs(config) do
+		settings[cfg.name] = normalizeSetting(cfg, savedSettings and savedSettings[cfg.name])
+	end
+	return setmetatable({
+		Name = name,
+		Enabled = false,
+		Silent = false,
+		Tooltip = nil,
+		Settings = settings,
+		_hasSettings = true,
+		_settingsConfig = config,
+		_onEnable = {},
+		_onDisable = {},
+		_onChange = {},
+		_connections = {},
+		_visuals = {},
+		_views = {},
+		_bindButtons = {},
+		Bind = nil,
+	}, Module)
+end
+function Module:Get(key)
+	return self.Settings[key]
+end
+function Module:Set(key, value)
+	if self.Settings[key] == value then
+		return
+	end
+	self.Settings[key] = value
+	for _, view in pairs(self._views) do
+		view(key, value)
+	end
+	for _, callback in ipairs(self._onChange) do
+		task.spawn(callback, self, key, value)
+	end
+	if requestSave then
+		requestSave()
+	end
+end
+function Module:SetBind(key, save)
+	local previous = self.Bind
+	self.Bind = key
+	local label = key and key.Name or "None"
+	for _, button in pairs(self._bindButtons) do
+		if button and button.Parent then
+			button.Text = label
+		end
+	end
+	if previous ~= key and pushNotification and not loadingProfile then
+		pushNotification(key and (self.Name .. " bind set to " .. label) or (self.Name .. " bind cleared"))
+	end
+	if save ~= false and requestSave then
+		requestSave()
+	end
+end
+function Module:OnEnable(callback)
+	table.insert(self._onEnable, callback)
+	if self.Enabled then
+		task.spawn(callback, self)
+	end
+	return callback
+end
+function Module:OnDisable(callback)
+	table.insert(self._onDisable, callback)
+	if not self.Enabled then
+		task.spawn(callback, self)
+	end
+	return callback
+end
+function Module:OnChange(callback)
+	table.insert(self._onChange, callback)
+	return callback
+end
+function Module:Toggle(callback)
+	self:OnEnable(function()
+		callback(true)
+	end)
+	self:OnDisable(function()
+		callback(false)
+	end)
+end
+function Module:Track(connection)
+	table.insert(self._connections, connection)
+	return connection
+end
+function Module:_setEnabled(value)
+	if self.Enabled == value then
+		return
+	end
+	self.Enabled = value
+	local callbacks = value and self._onEnable or self._onDisable
+	for _, callback in ipairs(callbacks) do
+		task.spawn(callback, self)
+	end
+	for _, visual in pairs(self._visuals) do
+		visual(value)
+	end
+	if pushNotification and not self.Silent and not loadingProfile then
+		pushNotification(string.format("%s %s", self.Name, value and "Enabled" or "Disabled"))
+	end
+	if refreshArrayList then
+		refreshArrayList()
+	end
+	if requestSave then
+		requestSave()
+	end
+end
+local function createToggleSetting(parent, cfg, startsOn, order, commit)
+	local labelHeight = settingLabelHeight(cfg.name, 14, settingsTextWidth - 50)
+	local rowHeight = math.max(toggleHeight, labelHeight)
+	local row = new("Frame", {
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, rowHeight),
+		LayoutOrder = order,
+	}, parent)
+	local label = text(row, cfg.name, 14, colors.textDim)
+	label.Size = UDim2.new(1, - 50, 1, 0)
+	label.TextWrapped = true
+	label.TextTruncate = Enum.TextTruncate.None
+	label.TextYAlignment = Enum.TextYAlignment.Center
+	label.ClipsDescendants = true
+	local toggle = createSwitch(row, startsOn, commit, 1)
+	return {
+		set = function(value)
+			toggle.set(value)
+		end,
+		height = function()
+			return rowHeight
+		end,
+	}
+end
+local function createCheckboxSetting(parent, cfg, startsOn, order, commit)
+	local labelHeight = settingLabelHeight(cfg.name, 14, settingsTextWidth - 30)
+	local rowHeight = math.max(toggleHeight, labelHeight)
+	local row = new("Frame", {
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, rowHeight),
+		LayoutOrder = order,
+	}, parent)
+	local label = text(row, cfg.name, 14, colors.textDim)
+	label.Size = UDim2.new(1, - 30, 1, 0)
+	label.TextWrapped = true
+	label.TextTruncate = Enum.TextTruncate.None
+	label.TextYAlignment = Enum.TextYAlignment.Center
+	label.ClipsDescendants = true
+	local box = new("TextButton", {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, 0, 0.5, 0),
+		Size = UDim2.fromOffset(18, 18),
+		BackgroundColor3 = colors.track,
+		AutoButtonColor = false,
+		Text = "",
+	}, row)
+	round(box, 4)
+	local mark = new("TextLabel", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Font = font,
+		Text = "✓",
+		TextSize = 14,
+		TextColor3 = white,
+		TextTransparency = startsOn and 0 or 1,
+	}, box)
+	local checked = startsOn
+	local function render(animated)
+		local background = checked and colors.accent or colors.track
+		local transparency = checked and 0 or 1
+		if animated then
+			play(box, {
+				BackgroundColor3 = background
+			})
+			play(mark, {
+				TextTransparency = transparency
+			})
+		else
+			box.BackgroundColor3 = background
+			mark.TextTransparency = transparency
+		end
+	end
+	box.Activated:Connect(function()
+		checked = not checked
+		render(true)
+		commit(checked)
+	end)
+	return {
+		set = function(value)
+			if checked ~= value then
+				checked = value
+				render(true)
+			end
+		end,
+		height = function()
+			return rowHeight
+		end,
+	}
+end
+local function createTextSetting(parent, cfg, startValue, order, commit)
+	local labelHeight = settingLabelHeight(cfg.name, 13, settingsTextWidth)
+	local controlTop = labelHeight + 4
+	local rowHeight = controlTop + 26
+	local row = new("Frame", {
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, rowHeight),
+		LayoutOrder = order,
+	}, parent)
+	local label = text(row, cfg.name, 13, colors.textDim)
+	label.Size = UDim2.new(1, 0, 0, labelHeight)
+	label.TextWrapped = true
+	label.TextTruncate = Enum.TextTruncate.None
+	label.TextYAlignment = Enum.TextYAlignment.Center
+	local input = new("TextBox", {
+		Position = UDim2.fromOffset(0, controlTop),
+		Size = UDim2.new(1, 0, 0, 26),
+		BackgroundColor3 = colors.track,
+		BorderSizePixel = 0,
+		ClearTextOnFocus = false,
+		Font = font,
+		Text = tostring(startValue or ""),
+		PlaceholderText = cfg.placeholder or "Custom text",
+		PlaceholderColor3 = colors.textDim,
+		TextColor3 = white,
+		TextSize = 12,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	}, row)
+	round(input, 5)
+	padding(input, 8, 8, 0, 0)
+	input.FocusLost:Connect(function()
+		local value = input.Text:sub(1, cfg.maxLength or 40)
+		input.Text = value
+		commit(value)
+	end)
+	return {
+		set = function(value)
+			if not input:IsFocused() then
+				input.Text = tostring(value or "")
+			end
+		end,
+		height = function()
+			return rowHeight
+		end,
+	}
+end
+local function createSliderSetting(parent, cfg, startValue, order, commit)
+	local min = cfg.min
+	local max = cfg.max
+	local span = math.max(max - min, 0.0001)
+	local labelHeight = settingLabelHeight(cfg.name, 14, settingsTextWidth - 58)
+	local trackTop = labelHeight + 2
+	local rowHeight = trackTop + 22
+	local row = new("Frame", {
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, rowHeight),
+		LayoutOrder = order,
+	}, parent)
+	local label = text(row, cfg.name, 14, colors.textDim)
+	label.Size = UDim2.new(1, - 58, 0, labelHeight)
+	label.TextWrapped = true
+	label.TextTruncate = Enum.TextTruncate.None
+	label.TextYAlignment = Enum.TextYAlignment.Center
+	local valueInput = new("TextBox", {
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, 0, 0, 0),
+		Size = UDim2.fromOffset(52, 19),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ClearTextOnFocus = false,
+		Font = font,
+		Text = "",
+		TextSize = 13,
+		TextColor3 = colors.text,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	}, row)
+	local track = new("TextButton", {
+		Position = UDim2.new(0, 0, 0, trackTop),
+		Size = UDim2.new(1, 0, 0, 22),
+		BackgroundTransparency = 1,
+		AutoButtonColor = false,
+		Text = "",
+		Active = true,
+	}, row)
+	local rail = new("Frame", {
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 0, 0.5, 0),
+		Size = UDim2.new(1, 0, 0, 6),
+		BackgroundColor3 = colors.track,
+		BorderSizePixel = 0,
+	}, track)
+	round(rail, 3)
+	local fill = new("Frame", {
+		Size = UDim2.fromScale(0, 1),
+		BackgroundColor3 = white,
+		BorderSizePixel = 0,
+	}, rail)
+	round(fill, 3)
+	local knob = new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(14, 14),
+		BackgroundColor3 = white,
+		BorderSizePixel = 0,
+		ZIndex = 4,
+	}, rail)
+	round(knob, 7)
+	local alpha = math.clamp((startValue - min) / span, 0, 1)
+	local function numberText(value)
+		return string.format("%.3f", value):gsub("0+$", ""):gsub("%.$", "")
+	end
+	local function render()
+		fill.Size = UDim2.new(alpha, 0, 1, 0)
+		knob.Position = UDim2.new(alpha, 0, 0.5, 0)
+		if not valueInput:IsFocused() then
+			valueInput.Text = numberText(min + span * alpha)
+		end
+	end
+	local function setValue(value, notify)
+		value = math.clamp(value, min, max)
+		alpha = math.clamp((value - min) / span, 0, 1)
+		render()
+		if notify then
+			commit(value)
+		end
+	end
+	render()
+	local function setFromX(x)
+		local width = math.max(rail.AbsoluteSize.X, 1)
+		local nextAlpha = math.clamp((x - rail.AbsolutePosition.X) / width, 0, 1)
+		local value = min + span * nextAlpha
+		if cfg.step and cfg.step > 0 then
+			value = min + math.floor((value - min) / cfg.step + 0.5) * cfg.step
+		end
+		value = math.clamp(value, min, max)
+		local valueAlpha = math.clamp((value - min) / span, 0, 1)
+		if math.abs(valueAlpha - alpha) < 0.0005 then
+			return
+		end
+		setValue(value, true)
+	end
+	local setDragging = dragTracker(function(input)
+		setFromX(input.Position.X)
+	end)
+	track.InputBegan:Connect(function(input)
+		if isPress(input) then
+			setDragging(true)
+			setFromX(input.Position.X)
+		end
+	end)
+	valueInput.FocusLost:Connect(function()
+		local value = tonumber(valueInput.Text)
+		if value then
+			if cfg.step and cfg.step > 0 then
+				value = min + math.floor((value - min) / cfg.step + 0.5) * cfg.step
+			end
+			setValue(value, true)
+		else
+			render()
+		end
+	end)
+	return {
+		set = function(value)
+			setValue(value, false)
+		end,
+		height = function()
+			return rowHeight
+		end,
+	}
+end
+local function ringKnob(parent, size)
+	local outer = new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(size, size),
+		BackgroundColor3 = white,
+		ZIndex = 3,
+	}, parent)
+	round(outer, size)
+	local inner = new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(size - 4, size - 4),
+		BackgroundColor3 = white,
+		ZIndex = 3,
+	}, outer)
+	round(inner, size)
+	return outer, inner
+end
+local function createDropdownSetting(parent, cfg, startValue, order, commit, onResize)
+	local options = cfg.options or {}
+	local visibleCount = math.min(# options, dropdownMaxVisible)
+	local listHeight = visibleCount > 0 and visibleCount * optionHeight + (visibleCount - 1) * optionGap + 8 or 0
+	local open = false
+	local current = table.find(options, startValue) and startValue or options[1] or "None"
+	local labelHeight = settingLabelHeight(cfg.name, 14, settingsTextWidth)
+	local controlTop = labelHeight + 4
+	local closedHeight = controlTop + dropdownHead
+	local function currentHeight()
+		if not open then
+			return closedHeight
+		end
+		return closedHeight + dropdownGap + listHeight
+	end
+	local row = new("Frame", {
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, closedHeight),
+		LayoutOrder = order,
+		ClipsDescendants = true,
+	}, parent)
+	local label = text(row, cfg.name, 14, colors.textDim)
+	label.Size = UDim2.new(1, 0, 0, labelHeight)
+	label.TextWrapped = true
+	label.TextTruncate = Enum.TextTruncate.None
+	label.TextYAlignment = Enum.TextYAlignment.Center
+	local head = new("Frame", {
+		Position = UDim2.fromOffset(0, controlTop),
+		Size = UDim2.new(1, 0, 0, dropdownHead),
+		BackgroundColor3 = colors.track,
+		ZIndex = 3,
+	}, row)
+	round(head, 5)
+	local valueButton = new("TextButton", {
+		Size = UDim2.new(1, - 30, 1, 0),
+		BackgroundTransparency = 1,
+		AutoButtonColor = false,
+		Font = font,
+		Text = tostring(current),
+		TextSize = 14,
+		TextColor3 = colors.text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = 4,
+	}, head)
+	padding(valueButton, 9, 4, 0, 0)
+	local arrowButton = new("TextButton", {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, 0, 0.5, 0),
+		Size = UDim2.fromOffset(28, 26),
+		BackgroundTransparency = 1,
+		AutoButtonColor = false,
+		Text = "",
+		ZIndex = 5,
+	}, head)
+	local arrow = createChevron(arrowButton, 18, white, 0)
+	local list = new("ScrollingFrame", {
+		Position = UDim2.fromOffset(0, closedHeight + dropdownGap),
+		Size = UDim2.new(1, 0, 0, listHeight),
+		BackgroundColor3 = colors.settings,
+		BorderSizePixel = 0,
+		ScrollBarThickness = 2,
+		ScrollBarImageColor3 = colors.textDim,
+		ScrollBarImageTransparency = 0.35,
+		CanvasSize = UDim2.new(),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		Visible = false,
+		ZIndex = row.ZIndex + 3,
+	}, row)
+	round(list, 5)
+	padding(list, 4, 4, 4, 4)
+	new("UIListLayout", {
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, optionGap),
+	}, list)
+	local optionButtons = {}
+	local function refreshOptions()
+		for option, button in pairs(optionButtons) do
+			play(button, {
+				BackgroundColor3 = option == current and colors.accent or colors.track,
+			}, 0.14)
+		end
+	end
+	local function setOpen(value)
+		if open == value then
+			return
+		end
+		open = value
+		if open then
+			list.Visible = true
+			play(row, {
+				Size = UDim2.new(1, 0, 0, currentHeight())
+			}, 0.22, Enum.EasingStyle.Quint)
+			play(arrow, {
+				Rotation = 180
+			}, 0.2)
+		else
+			play(row, {
+				Size = UDim2.new(1, 0, 0, currentHeight())
+			}, 0.18, Enum.EasingStyle.Quint)
+			play(arrow, {
+				Rotation = 0
+			}, 0.18)
+			task.delay(0.2, function()
+				if not open then
+					list.Visible = false
+				end
+			end)
+		end
+		if onResize then
+			onResize(row)
+		end
+	end
+	for index, option in ipairs(options) do
+		local button = new("TextButton", {
+			Size = UDim2.new(1, 0, 0, optionHeight),
+			BackgroundColor3 = option == current and colors.accent or colors.track,
+			AutoButtonColor = false,
+			Font = font,
+			Text = tostring(option),
+			TextSize = 13,
+			TextColor3 = white,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			LayoutOrder = index,
+			ZIndex = 5,
+		}, list)
+		round(button, 4)
+		padding(button, 8, 8, 0, 0)
+		optionButtons[option] = button
+		button.MouseEnter:Connect(function()
+			if option ~= current then
+				play(button, {
+					BackgroundColor3 = colors.optionHover
+				}, 0.12)
+			end
+		end)
+		button.MouseLeave:Connect(function()
+			if option ~= current then
+				play(button, {
+					BackgroundColor3 = colors.track
+				}, 0.12)
+			end
+		end)
+		button.Activated:Connect(function()
+			current = option
+			valueButton.Text = tostring(option)
+			refreshOptions()
+			commit(option)
+			setOpen(false)
+		end)
+	end
+	local function toggleOpen()
+		setOpen(not open)
+	end
+	valueButton.Activated:Connect(toggleOpen)
+	arrowButton.Activated:Connect(toggleOpen)
+	valueButton.MouseEnter:Connect(function()
+		play(head, {
+			BackgroundColor3 = colors.optionHover
+		}, 0.12)
+	end)
+	valueButton.MouseLeave:Connect(function()
+		play(head, {
+			BackgroundColor3 = colors.track
+		}, 0.12)
+	end)
+	arrowButton.MouseEnter:Connect(function()
+		play(head, {
+			BackgroundColor3 = colors.optionHover
+		}, 0.12)
+	end)
+	arrowButton.MouseLeave:Connect(function()
+		play(head, {
+			BackgroundColor3 = colors.track
+		}, 0.12)
+	end)
+	return {
+		set = function(value)
+			if table.find(options, value) then
+				current = value
+				valueButton.Text = tostring(value)
+				refreshOptions()
+			end
+		end,
+		height = currentHeight,
+	}
+end
+local function createColorSetting(parent, cfg, startValue, order, commit, onResize)
+	local open = false
+	local color = startValue
+	local hue, sat, val = Color3.toHSV(color)
+	local labelHeight = settingLabelHeight(cfg.name, 14, settingsTextWidth)
+	local controlTop = labelHeight + 4
+	local baseHeight = controlTop + pickerHead
+	local pickerTop = baseHeight + pickerGap
+	local pickerContentHeight = pickerSv + pickerGap + pickerHue + pickerBottom
+	local expandedHeight = pickerTop + pickerContentHeight + 8
+	local function currentHeight()
+		return open and expandedHeight or baseHeight
+	end
+	local row = new("Frame", {
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, baseHeight),
+		LayoutOrder = order,
+		ClipsDescendants = false,
+	}, parent)
+	local label = text(row, cfg.name, 14, colors.textDim)
+	label.Size = UDim2.new(1, 0, 0, labelHeight)
+	label.TextWrapped = true
+	label.TextTruncate = Enum.TextTruncate.None
+	label.TextYAlignment = Enum.TextYAlignment.Center
+	local swatch = new("TextButton", {
+		AnchorPoint = Vector2.new(0, 0),
+		Position = UDim2.fromOffset(0, controlTop + 3),
+		Size = UDim2.fromOffset(34, 18),
+		BackgroundColor3 = color,
+		AutoButtonColor = false,
+		Text = "",
+	}, row)
+	round(swatch, 5)
+	local rainbowButton = new("TextButton", {
+		AnchorPoint = Vector2.new(0, 0),
+		Position = UDim2.fromOffset(40, controlTop + 2),
+		Size = UDim2.fromOffset(18, 18),
+		BackgroundColor3 = colors.track,
+		AutoButtonColor = false,
+		Text = "",
+		ZIndex = 4,
+	}, row)
+	round(rainbowButton, 4)
+	local rainbowIcon = new("TextLabel", {
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(14, 14),
+		Text = "",
+		TextSize = 14,
+		TextColor3 = white,
+		ZIndex = 5,
+	}, rainbowButton)
+	Icons.SetIcon(rainbowIcon, "loader-pinwheel")
+	local rainbowEnabled = false
+	local rainbowClock = 0
+	local rainbowConnection
+	row.Destroying:Connect(function()
+		if rainbowConnection then
+			rainbowConnection:Disconnect()
+			rainbowConnection = nil
+		end
+	end)
+	local pickerContent = new("Frame", {
+		Position = UDim2.fromOffset(0, pickerTop),
+		Size = UDim2.new(1, 0, 0, pickerContentHeight),
+		BackgroundTransparency = 1,
+		Visible = false,
+		ZIndex = 8,
+	}, row)
+	local pickerScale = new("UIScale", {
+		Scale = 1
+	}, pickerContent)
+	local svFrame = new("Frame", {
+		Size = UDim2.new(1, 0, 0, pickerSv),
+		BackgroundColor3 = Color3.fromHSV(hue, 1, 1),
+	}, pickerContent)
+	round(svFrame, 5)
+	local whiteLayer = new("Frame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = white,
+	}, svFrame)
+	round(whiteLayer, 5)
+	new("UIGradient", {
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0),
+			NumberSequenceKeypoint.new(1, 1),
+		}),
+	}, whiteLayer)
+	local blackLayer = new("Frame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Color3.new(0, 0, 0),
+	}, svFrame)
+	round(blackLayer, 5)
+	new("UIGradient", {
+		Rotation = 90,
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(1, 0),
+		}),
+	}, blackLayer)
+	local svHit = new("TextButton", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		AutoButtonColor = false,
+		Text = "",
+		ZIndex = 2,
+		Active = true,
+		Selectable = false,
+		ZIndex = 10,
+	}, svFrame)
+	local svKnob, svKnobInner = ringKnob(svFrame, 18)
+	local hueBar = new("Frame", {
+		Position = UDim2.fromOffset(0, pickerSv + pickerGap),
+		Size = UDim2.new(1, 0, 0, pickerHue),
+		BackgroundColor3 = white,
+	}, pickerContent)
+	round(hueBar, 6)
+	new("UIGradient", {
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 0, 0)),
+			ColorSequenceKeypoint.new(1 / 6, Color3.fromRGB(255, 255, 0)),
+			ColorSequenceKeypoint.new(2 / 6, Color3.fromRGB(0, 255, 0)),
+			ColorSequenceKeypoint.new(3 / 6, Color3.fromRGB(0, 255, 255)),
+			ColorSequenceKeypoint.new(4 / 6, Color3.fromRGB(0, 0, 255)),
+			ColorSequenceKeypoint.new(5 / 6, Color3.fromRGB(255, 0, 255)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 0, 0)),
+		}),
+	}, hueBar)
+	local hueHit = new("TextButton", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		AutoButtonColor = false,
+		Text = "",
+		ZIndex = 2,
+		Active = true,
+		Selectable = false,
+		ZIndex = 10,
+	}, hueBar)
+	local hueKnob, hueKnobInner = ringKnob(hueBar, 20)
+	local function render()
+		swatch.BackgroundColor3 = color
+		svFrame.BackgroundColor3 = Color3.fromHSV(hue, 1, 1)
+		svKnob.Position = UDim2.fromScale(sat, 1 - val)
+		svKnobInner.BackgroundColor3 = color
+		hueKnob.Position = UDim2.new(hue, 0, 0.5, 0)
+		hueKnobInner.BackgroundColor3 = Color3.fromHSV(hue, 1, 1)
+	end
+	render()
+	local function apply()
+		color = Color3.fromHSV(hue, sat, val)
+		render()
+		if cfg.onPreview then
+			cfg.onPreview(color)
+		end
+		commit(color)
+	end
+	local function setRainbow(value)
+		rainbowEnabled = value
+		play(rainbowButton, {
+			BackgroundColor3 = rainbowEnabled and colors.accent or colors.track,
+		}, 0.16)
+		if rainbowConnection then
+			rainbowConnection:Disconnect()
+			rainbowConnection = nil
+		end
+		if not rainbowEnabled then
+			play(rainbowIcon, {
+				Rotation = 0
+			}, 0.18)
+			if cfg.onPreview then
+				cfg.onPreview(color)
+			end
+			commit(color)
+		end
+		if rainbowEnabled then
+			rainbowClock = 0
+			rainbowConnection = RunService.RenderStepped:Connect(function(delta)
+				rainbowClock += delta
+				rainbowIcon.Rotation = (rainbowIcon.Rotation + delta * 190) % 360
+				hue = (os.clock() * 0.16) % 1
+				sat = 0.88
+				val = 1
+				color = Color3.fromHSV(hue, sat, val)
+				render()
+				if cfg.onPreview then
+					cfg.onPreview(color)
+				end
+				if rainbowClock >= 0.4 then
+					rainbowClock = 0
+					commit(color)
+				end
+			end)
+		end
+	end
+	rainbowButton.Activated:Connect(function()
+		setRainbow(not rainbowEnabled)
+	end)
+	rainbowButton.MouseEnter:Connect(function()
+		if not rainbowEnabled then
+			play(rainbowButton, {
+				BackgroundColor3 = colors.rowHover
+			}, 0.12)
+		end
+	end)
+	rainbowButton.MouseLeave:Connect(function()
+		play(rainbowButton, {
+			BackgroundColor3 = rainbowEnabled and colors.accent or colors.track
+		}, 0.12)
+	end)
+	local function pointerPosition(input)
+		if input then
+			return input.Position
+		end
+		return UserInputService:GetMouseLocation()
+	end
+	local function updateFromSquare(input)
+		local pointer = pointerPosition(input)
+		local position = svFrame.AbsolutePosition
+		local size = svFrame.AbsoluteSize
+		sat = math.clamp((pointer.X - position.X) / math.max(size.X, 1), 0, 1)
+		val = 1 - math.clamp((pointer.Y - position.Y) / math.max(size.Y, 1), 0, 1)
+		apply()
+	end
+	local function updateFromHue(input)
+		local pointer = pointerPosition(input)
+		local position = hueBar.AbsolutePosition
+		hue = math.clamp((pointer.X - position.X) / math.max(hueBar.AbsoluteSize.X, 1), 0, 1)
+		apply()
+	end
+	local setSquareDragging = dragTracker(updateFromSquare)
+	local setHueDragging = dragTracker(updateFromHue)
+	local function beginSquareDrag(input)
+		if isPress(input) then
+			setHueDragging(false)
+			setSquareDragging(true)
+			updateFromSquare(input)
+		end
+	end
+	local function beginHueDrag(input)
+		if isPress(input) then
+			setSquareDragging(false)
+			setHueDragging(true)
+			updateFromHue(input)
+		end
+	end
+	svHit.InputBegan:Connect(beginSquareDrag)
+	hueHit.InputBegan:Connect(beginHueDrag)
+	local function setOpen(value)
+		if open == value then
+			return
+		end
+		open = value
+		if open then
+			pickerContent.Visible = true
+			pickerScale.Scale = 0.97
+			play(pickerScale, {
+				Scale = 1
+			}, 0.22, Enum.EasingStyle.Back)
+			play(row, {
+				Size = UDim2.new(1, 0, 0, expandedHeight)
+			}, 0.22, Enum.EasingStyle.Quint)
+		else
+			play(row, {
+				Size = UDim2.new(1, 0, 0, baseHeight)
+			}, 0.18, Enum.EasingStyle.Quint)
+			task.delay(0.2, function()
+				if not open then
+					pickerContent.Visible = false
+				end
+			end)
+		end
+		if onResize then
+			onResize(row)
+		end
+	end
+	swatch.Activated:Connect(function()
+		setOpen(not open)
+	end)
+	return {
+		set = function(value)
+			if value == color then
+				return
+			end
+			color = value
+			local h, s, v = Color3.toHSV(value)
+			if s > 0 then
+				hue = h
+			end
+			sat = s
+			val = v
+			render()
+			if cfg.onPreview then
+				cfg.onPreview(value)
+			end
+		end,
+		height = currentHeight,
+	}
+end
+local function createBindSetting(parent, module, order)
+	local row = new("Frame", {
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, toggleHeight),
+		LayoutOrder = order,
+	}, parent)
+	local label = text(row, "Keybind", 14, colors.textDim)
+	label.Size = UDim2.new(1, - 72, 1, 0)
+	label.TextTruncate = Enum.TextTruncate.AtEnd
+	local button = new("TextButton", {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, 0, 0.5, 0),
+		Size = UDim2.fromOffset(64, 22),
+		BackgroundColor3 = colors.track,
+		AutoButtonColor = false,
+		Font = font,
+		Text = module.Bind and module.Bind.Name or "None",
+		TextSize = 12,
+		TextColor3 = colors.text,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = 5,
+	}, row)
+	round(button, 5)
+	module._bindButtons[row] = button
+	button.Activated:Connect(function()
+		local now = os.clock()
+		if Module.PendingBind == module then
+			Module.PendingBind = nil
+			module._lastBindTap = nil
+			module:SetBind(nil)
+			return
+		end
+		if module.Bind and module._lastBindTap and now - module._lastBindTap <= 0.35 then
+			Module.PendingBind = nil
+			module._lastBindTap = nil
+			module:SetBind(nil)
+			return
+		end
+		module._lastBindTap = now
+		Module.PendingBind = module
+		for _, bindView in pairs(module._bindButtons) do
+			if bindView and bindView.Parent then
+				bindView.Text = "..."
+			end
+		end
+	end)
+	button.MouseEnter:Connect(function()
+		play(button, {
+			BackgroundColor3 = colors.optionHover
+		}, 0.1)
+	end)
+	button.MouseLeave:Connect(function()
+		play(button, {
+			BackgroundColor3 = colors.track
+		}, 0.1)
+	end)
+	row.Destroying:Connect(function()
+		module._bindButtons[row] = nil
+	end)
+	return {
+		set = function()
+		end,
+		height = function()
+			return toggleHeight
+		end,
+	}
+end
+local modules = {}
+local moduleList = {}
+local panels = {}
+local fitRootToContent
+local function computeBodyHeight(info)
+	local rows = math.min(# info.modules, maxRows)
+	local h = 0
+	if rows > 0 then
+		h = rows * rowHeight + (rows - 1) * rowGap
+	end
+	for _, mod in ipairs(info.modules) do
+		local inst = mod._panelRow
+		if inst and inst.open and mod._hasSettings then
+			h += settingsGap + inst.settingsHeight
+		end
+	end
+	return h + bodyPadding * 2
+end
+local function targetPanelHeight(info)
+	if not info.panel.Visible then
+		return 0
+	end
+	if info.collapsed then
+		return headerHeight + headerGap
+	end
+	return headerHeight + headerGap + computeBodyHeight(info)
+end
+local function refreshPanel(info, animate)
+	if info.collapsed then
+		return
+	end
+	local h = computeBodyHeight(info)
+	info.bodyHeight = h
+	local bodySize = UDim2.new(1, 0, 0, h)
+	local panelSize = UDim2.fromOffset(columnWidth, headerHeight + headerGap + h)
+	if animate then
+		play(info.body, {
+			Size = bodySize
+		})
+		play(info.panel, {
+			Size = panelSize
+		})
+		fitRootToContent(true)
+	else
+		info.body.Size = bodySize
+		info.panel.Size = panelSize
+	end
+end
+local function buildRow(parent, module, order, inst, onHeightChange)
+	local token = {}
+	inst.open = false
+	inst.settingsHeight = 0
+	local holder = new("Frame", {
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, rowHeight),
+		LayoutOrder = order,
+	}, parent)
+	new("UIListLayout", {
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, settingsGap),
+	}, holder)
+	local row = new("Frame", {
+		LayoutOrder = 1,
+		Size = UDim2.new(1, 0, 0, rowHeight),
+		BackgroundColor3 = colors.row,
+		Active = true,
+	}, holder)
+	round(row, 5)
+	local glow = new("Frame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = colors.accent,
+		BackgroundTransparency = module.Enabled and glowOn or 1,
+	}, row)
+	round(glow, 5)
+	gradient(glow, accent, 0)
+	module._visuals[token] = function(value)
+		play(glow, {
+			BackgroundTransparency = value and glowOn or 1
+		})
+	end
+	local button = new("TextButton", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		AutoButtonColor = false,
+		Active = true,
+		Selectable = false,
+		ZIndex = 3,
+		Font = font,
+		Text = module.Name,
+		TextSize = 14,
+		TextColor3 = colors.text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	}, row)
+	padding(button, 13, 32, 0, 0)
+	local arrowButton = new("TextButton", {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, - 2, 0.5, 0),
+		Size = UDim2.fromOffset(24, 26),
+		BackgroundTransparency = 1,
+		AutoButtonColor = false,
+		Text = "",
+		Active = true,
+		Selectable = false,
+		ZIndex = 4,
+	}, row)
+	local arrowIcon = createChevron(arrowButton, 18, colors.text, 0)
+	arrowIcon.ZIndex = 5
+	local settings = new("Frame", {
+		LayoutOrder = 2,
+		Size = UDim2.new(1, 0, 0, 0),
+		BackgroundColor3 = colors.settings,
+		ClipsDescendants = true,
+		Visible = false,
+	}, holder)
+	round(settings, 5)
+	local content = new("ScrollingFrame", {
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Size = UDim2.fromScale(1, 1),
+		CanvasSize = UDim2.new(),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		ScrollBarThickness = 3,
+		ScrollBarImageColor3 = colors.textDim,
+		ScrollBarImageTransparency = 0.35,
+	}, settings)
+	padding(content, 12, 12, settingsRowPadding, settingsRowPadding)
+	new("UIListLayout", {
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, settingsRowGap),
+	}, content)
+	local controls = {}
+	local controlByName = {}
+	local function computeSettingsHeight()
+		local h = settingsRowPadding * 2 + settingsRowGap * math.max(# controls - 1, 0)
+		for _, control in ipairs(controls) do
+			h += control.height()
+		end
+		return math.min(h, settingsMaxHeight)
+	end
+	local function refreshHeights(targetRow)
+		inst.settingsHeight = computeSettingsHeight()
+		if inst.open then
+			play(settings, {
+				Size = UDim2.new(1, 0, 0, inst.settingsHeight)
+			}, 0.22)
+			play(holder, {
+				Size = UDim2.new(1, 0, 0, rowHeight + settingsGap + inst.settingsHeight)
+			}, 0.22)
+		end
+		if onHeightChange then
+			onHeightChange()
+		end
+		if targetRow then
+			task.delay(0.34, function()
+				if not targetRow.Parent or not content.Parent then
+					return
+				end
+				local targetTop = targetRow.AbsolutePosition.Y
+				local targetBottom = targetTop + targetRow.AbsoluteSize.Y
+				local viewTop = content.AbsolutePosition.Y
+				local viewBottom = viewTop + content.AbsoluteSize.Y
+				local delta = 0
+				if targetBottom > viewBottom then
+					delta = targetBottom - viewBottom + 12
+				elseif targetTop < viewTop then
+					delta = targetTop - viewTop - 12
+				end
+				if delta ~= 0 then
+					content.CanvasPosition = Vector2.new(
+						content.CanvasPosition.X, math.max(0, content.CanvasPosition.Y + delta))
+				end
+			end)
+		end
+	end
+	local bindControl = createBindSetting(content, module, 0)
+	table.insert(controls, bindControl)
+	for settingOrder, cfg in ipairs(module._settingsConfig) do
+		local start = module.Settings[cfg.name]
+		local function commit(value)
+			module:Set(cfg.name, value)
+		end
+		local control
+		if cfg.type == "toggle" then
+			control = createToggleSetting(content, cfg, start, settingOrder, commit)
+		elseif cfg.type == "checkbox" then
+			control = createCheckboxSetting(content, cfg, start, settingOrder, commit)
+		elseif cfg.type == "slider" then
+			control = createSliderSetting(content, cfg, start, settingOrder, commit)
+		elseif cfg.type == "text" then
+			control = createTextSetting(content, cfg, start, settingOrder, commit)
+		elseif cfg.type == "dropdown" or cfg.type == "mode" then
+			control = createDropdownSetting(content, cfg, start, settingOrder, commit, refreshHeights)
+		elseif cfg.type == "color" then
+			control = createColorSetting(content, cfg, start, settingOrder, commit, refreshHeights)
+		end
+		if control then
+			table.insert(controls, control)
+			controlByName[cfg.name] = control
+		end
+	end
+	inst.settingsHeight = computeSettingsHeight()
+	module._views[token] = function(key, value)
+		local control = controlByName[key]
+		if control then
+			control.set(value)
+		end
+	end
+	arrowButton.Activated:Connect(function()
+		local open = not inst.open
+		inst.open = open
+		inst.settingsHeight = computeSettingsHeight()
+		play(arrowIcon, {
+			Rotation = open and 90 or 0
+		}, 0.2)
+		if open then
+			settings.Visible = true
+			play(settings, {
+				Size = UDim2.new(1, 0, 0, inst.settingsHeight)
+			})
+			play(holder, {
+				Size = UDim2.new(1, 0, 0, rowHeight + settingsGap + inst.settingsHeight)
+			})
+		else
+			play(settings, {
+				Size = UDim2.new(1, 0, 0, 0)
+			})
+			play(holder, {
+				Size = UDim2.new(1, 0, 0, rowHeight)
+			})
+			task.delay(0.18, function()
+				if not inst.open then
+					settings.Visible = false
+				end
+			end)
+		end
+		if onHeightChange then
+			onHeightChange()
+		end
+	end)
+	button.Activated:Connect(function()
+		module:_setEnabled(not module.Enabled)
+	end)
+	local buttonHovered = false
+	local arrowHovered = false
+	local function refreshRowColor()
+		local rowHovered = buttonHovered or arrowHovered
+		row.BackgroundColor3 = rowHovered and colors.rowHover or colors.row
+		if not rowHovered and hideTooltip then
+			hideTooltip()
+		end
+	end
+	button.MouseEnter:Connect(function()
+		buttonHovered = true
+		refreshRowColor()
+		if module.Tooltip and showTooltip then
+			showTooltip(module.Tooltip, row)
+		end
+	end)
+	button.MouseLeave:Connect(function()
+		buttonHovered = false
+		refreshRowColor()
+	end)
+	arrowButton.MouseEnter:Connect(function()
+		arrowHovered = true
+		refreshRowColor()
+	end)
+	arrowButton.MouseLeave:Connect(function()
+		arrowHovered = false
+		refreshRowColor()
+	end)
+	return holder
+end
+local function removeExistingGui(parent, name)
+	local existing = parent:FindFirstChild(name)
+	if existing then
+		existing:Destroy()
+	end
+end
+removeExistingGui(guiParent, "ClickGuiMockup")
+removeExistingGui(guiParent, "ClickGuiCursor")
+removeExistingGui(guiParent, "NoxNotifications")
+removeExistingGui(guiParent, "ClickGuiTooltip")
+if guiParent ~= playerGui then
+	removeExistingGui(playerGui, "ClickGuiMockup")
+	removeExistingGui(playerGui, "ClickGuiCursor")
+	removeExistingGui(playerGui, "NoxNotifications")
+	removeExistingGui(playerGui, "ClickGuiTooltip")
+end
+pcall(function()
+	RunService:UnbindFromRenderStep("ClickGuiCursor")
+end)
+local screenGui = new("ScreenGui", {
+	Name = "ClickGuiMockup",
+	ResetOnSpawn = false,
+	IgnoreGuiInset = true,
+	DisplayOrder = maxDisplayOrder - 2,
+	ZIndexBehavior = Enum.ZIndexBehavior.Global,
+	OnTopOfCoreBlur = true,
+}, guiParent)
+local cursorGui = new("ScreenGui", {
+	Name = "ClickGuiCursor",
+	ResetOnSpawn = false,
+	IgnoreGuiInset = true,
+	DisplayOrder = maxDisplayOrder - 1,
+	OnTopOfCoreBlur = true,
+}, guiParent)
+local notificationGui = new("ScreenGui", {
+	Name = "NoxNotifications",
+	ResetOnSpawn = false,
+	IgnoreGuiInset = true,
+	DisplayOrder = maxDisplayOrder - 2,
+	ZIndexBehavior = Enum.ZIndexBehavior.Global,
+	OnTopOfCoreBlur = true,
+}, guiParent)
+local notificationStack = new("Frame", {
+	Position = UDim2.fromOffset(16, 82),
+	Size = UDim2.fromOffset(notificationMaxWidth, 0),
+	AutomaticSize = Enum.AutomaticSize.Y,
+	BackgroundTransparency = 1,
+	Active = false,
+	Selectable = false,
+}, notificationGui)
+new("UIListLayout", {
+	SortOrder = Enum.SortOrder.LayoutOrder,
+	Padding = UDim.new(0, 6),
+}, notificationStack)
+local tooltipGui = new("ScreenGui", {
+	Name = "ClickGuiTooltip",
+	ResetOnSpawn = false,
+	IgnoreGuiInset = true,
+	DisplayOrder = maxDisplayOrder,
+	ZIndexBehavior = Enum.ZIndexBehavior.Global,
+	OnTopOfCoreBlur = true,
+}, guiParent)
+local tooltip = new("Frame", {
+	ZIndex = 1000000,
+	BackgroundColor3 = colors.header,
+	BackgroundTransparency = 1,
+	Size = UDim2.fromOffset(0, 0),
+	Visible = false,
+	Active = false,
+	Selectable = false,
+}, tooltipGui)
+round(tooltip, 6)
+local tooltipLabel = new("TextLabel", {
+	ZIndex = 1000001,
+	BackgroundTransparency = 1,
+	Position = UDim2.fromOffset(10, 7),
+	Size = UDim2.fromOffset(0, 0),
+	Font = font,
+	Text = "",
+	TextSize = 13,
+	TextColor3 = white,
+	TextTransparency = 1,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextYAlignment = Enum.TextYAlignment.Center,
+	TextWrapped = true,
+	TextTruncate = Enum.TextTruncate.None,
+	Active = false,
+	Selectable = false,
+}, tooltip)
+local tooltipVersion = 0
+local tooltipAnchor = nil
+local tooltipSize = Vector2.new(0, 0)
+local tooltipPosition = Vector2.new(0, 0)
+local function tooltipTarget()
+	local mouse = UserInputService:GetMouseLocation()
+	local viewport = Workspace.CurrentCamera.ViewportSize
+	local x = mouse.X + 16
+	local y = mouse.Y + 22
+	if x + tooltipSize.X > viewport.X - 8 then
+		x = mouse.X - tooltipSize.X - 8
+	end
+	if y + tooltipSize.Y > viewport.Y - 8 then
+		y = mouse.Y - tooltipSize.Y - 8
+	end
+	return Vector2.new(math.max(x, 8), math.max(y, 8))
+end
+local function anchorIsVisible(anchor)
+	local current = anchor
+	while current do
+		if current:IsA("GuiObject") and not current.Visible then
+			return false
+		end
+		if current:IsA("ScreenGui") then
+			return current.Enabled
+		end
+		current = current.Parent
+	end
+	return false
+end
+hideTooltip = function()
+	tooltipAnchor = nil
+	tooltipVersion += 1
+	local version = tooltipVersion
+	play(tooltip, {
+		BackgroundTransparency = 1
+	}, 0.12, Enum.EasingStyle.Quint)
+	play(tooltipLabel, {
+		TextTransparency = 1
+	}, 0.12, Enum.EasingStyle.Quint)
+	task.delay(0.14, function()
+		if tooltipVersion == version then
+			tooltip.Visible = false
+		end
+	end)
+end
+showTooltip = function(content, anchor)
+	if not content or content == "" or not guiVisible then
+		return
+	end
+	tooltipVersion += 1
+	tooltipAnchor = anchor
+	local bounds = TextService:GetTextSize(content, 13, font, Vector2.new(280, 1000))
+	local textW = math.max(math.ceil(bounds.X), 20)
+	local textH = math.max(math.ceil(bounds.Y), 16)
+	tooltipSize = Vector2.new(textW + 20, textH + 14)
+	tooltipLabel.Text = content
+	tooltipLabel.Size = UDim2.fromOffset(textW, textH)
+	tooltip.Size = UDim2.fromOffset(tooltipSize.X, tooltipSize.Y)
+	tooltipPosition = tooltipTarget()
+	tooltip.Position = UDim2.fromOffset(tooltipPosition.X, tooltipPosition.Y)
+	tooltip.Visible = true
+	play(tooltip, {
+		BackgroundTransparency = 0
+	}, 0.14, Enum.EasingStyle.Quint)
+	play(tooltipLabel, {
+		TextTransparency = 0
+	}, 0.14, Enum.EasingStyle.Quint)
+end
+RunService.RenderStepped:Connect(function(delta)
+	if not tooltipAnchor then
+		return
+	end
+	if not guiVisible or not anchorIsVisible(tooltipAnchor) then
+		hideTooltip()
+		return
+	end
+	local target = tooltipTarget()
+	tooltipPosition = tooltipPosition:Lerp(target, 1 - math.exp(- delta * 28))
+	tooltip.Position = UDim2.fromOffset(math.round(tooltipPosition.X), math.round(tooltipPosition.Y))
+end)
+local notificationCounter = 0
+local activeNotifications = {}
+local function dismissNotification(holder)
+	for index, current in ipairs(activeNotifications) do
+		if current == holder then
+			table.remove(activeNotifications, index)
+			break
+		end
+	end
+	if not holder or not holder.Parent then
+		return
+	end
+	local card = holder:FindFirstChild("Card")
+	if card then
+		play(card, {
+			Position = UDim2.fromOffset(- 16, 0),
+			BackgroundTransparency = 1,
+		}, 0.18, Enum.EasingStyle.Quint)
+		local scale = card:FindFirstChildOfClass("UIScale")
+		if scale then
+			play(scale, {
+				Scale = 0.96
+			}, 0.18, Enum.EasingStyle.Quint)
+		end
+		for _, child in ipairs(card:GetDescendants()) do
+			if child:IsA("TextLabel") then
+				play(child, {
+					TextTransparency = 1
+				}, 0.14)
+			elseif child:IsA("Frame") then
+				play(child, {
+					BackgroundTransparency = 1
+				}, 0.14)
+			end
+		end
+	end
+	task.delay(0.22, function()
+		if holder.Parent then
+			holder:Destroy()
+		end
+	end)
+end
+pushNotification = function(message)
+	if not notificationsEnabled then
+		return
+	end
+	message = tostring(message or "")
+	if message == "" then
+		return
+	end
+	local brandText = "nox.gg"
+	local horizontalPadding = 10
+	local gap = 9
+	local brandBounds = TextService:GetTextSize(
+		brandText, notificationBrandSize, font, Vector2.new(200, notificationHeight))
+	local messageBounds = TextService:GetTextSize(
+		message, notificationTextSize, font, Vector2.new(2000, notificationHeight))
+	local brandWidth = math.ceil(brandBounds.X) + 20
+	local messageWidth = math.ceil(messageBounds.X)
+	local requiredWidth = horizontalPadding + brandWidth + gap + messageWidth + horizontalPadding
+	local viewportWidth = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize.X or 1920
+	local maxWidth = math.max(notificationMinWidth, math.min(notificationMaxWidth, viewportWidth - 32))
+	local notificationWidth = math.clamp(requiredWidth, notificationMinWidth, maxWidth)
+	local availableMessageWidth = math.max(24, notificationWidth - horizontalPadding - brandWidth - gap - horizontalPadding)
+	notificationCounter += 1
+	local holder = new("Frame", {
+		Name = "NotificationHolder",
+		Size = UDim2.fromOffset(notificationWidth, notificationHeight),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		LayoutOrder = notificationCounter,
+		ClipsDescendants = false,
+		Active = false,
+		Selectable = false,
+	}, notificationStack)
+	local card = new("Frame", {
+		Name = "Card",
+		Position = UDim2.fromOffset(- 18, 0),
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Color3.fromRGB(9, 11, 15),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ClipsDescendants = true,
+		Active = false,
+		Selectable = false,
+	}, holder)
+	round(card, 8)
+	local cardScale = new("UIScale", {
+		Scale = 0.94
+	}, card)
+	local brandTag = new("Frame", {
+		Name = "BrandTag",
+		Position = UDim2.fromOffset(horizontalPadding, 7),
+		Size = UDim2.fromOffset(brandWidth, 28),
+		BackgroundColor3 = colors.accent,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Active = false,
+		Selectable = false,
+	}, card)
+	round(brandTag, 5)
+	local brandLabel = new("TextLabel", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Font = font,
+		Text = brandText,
+		TextSize = notificationBrandSize,
+		TextColor3 = white,
+		TextTransparency = 1,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		Active = false,
+		Selectable = false,
+	}, brandTag)
+	local messageLabel = new("TextLabel", {
+		Name = "Message",
+		Position = UDim2.fromOffset(horizontalPadding + brandWidth + gap, 0),
+		Size = UDim2.new(0, availableMessageWidth, 1, 0),
+		BackgroundTransparency = 1,
+		Font = font,
+		Text = message,
+		TextSize = notificationTextSize,
+		TextColor3 = white,
+		TextTransparency = 1,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		TextWrapped = false,
+		Active = false,
+		Selectable = false,
+	}, card)
+	table.insert(activeNotifications, holder)
+	while # activeNotifications > notificationMax do
+		local oldest = table.remove(activeNotifications, 1)
+		if oldest and oldest.Parent then
+			dismissNotification(oldest)
+		end
+	end
+	play(card, {
+		Position = UDim2.fromOffset(0, 0),
+		BackgroundTransparency = 0,
+	}, 0.22, Enum.EasingStyle.Quint)
+	play(cardScale, {
+		Scale = 1
+	}, 0.24, Enum.EasingStyle.Back)
+	play(brandTag, {
+		BackgroundTransparency = 0
+	}, 0.2, Enum.EasingStyle.Quint)
+	play(brandLabel, {
+		TextTransparency = 0
+	}, 0.18)
+	play(messageLabel, {
+		TextTransparency = 0
+	}, 0.18)
+	task.delay(notificationLifetime, function()
+		dismissNotification(holder)
+	end)
+end
+local modalButton = new("TextButton", {
+	BackgroundTransparency = 1,
+	Size = UDim2.fromOffset(0, 0),
+	Text = "",
+	Modal = false,
+}, screenGui)
+local backdrop = new("Frame", {
+	Size = UDim2.fromScale(1, 1),
+	BackgroundColor3 = Color3.new(0, 0, 0),
+	BackgroundTransparency = 0.3,
+	ZIndex = 0,
+	Active = true,
+	Selectable = false,
+}, screenGui)
+local totalWidth = # categoryNames * columnWidth + (# categoryNames - 1) * columnGap
+local initialHeight = headerHeight + headerGap + bodyPadding * 2
+local root = new("Frame", {
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, topOffset),
+	Size = UDim2.fromOffset(totalWidth, initialHeight),
+	BackgroundTransparency = 1,
+}, screenGui)
+local uiScale = new("UIScale", {}, root)
+local targetUiScale = 1
+fitRootToContent = function(animate)
+	local maxH = 0
+	for _, info in pairs(panels) do
+		local h = targetPanelHeight(info)
+		if h > maxH then
+			maxH = h
+		end
+	end
+	if maxH == 0 then
+		maxH = initialHeight
+	end
+	local size = UDim2.fromOffset(totalWidth, maxH)
+	if animate then
+		play(root, {
+			Size = size
+		})
+	else
+		root.Size = size
+	end
+end
+local function updateScale()
+	local viewport = Workspace.CurrentCamera.ViewportSize
+	local maxH = 0
+	for _, info in pairs(panels) do
+		local h = targetPanelHeight(info)
+		if h > maxH then
+			maxH = h
+		end
+	end
+	if maxH == 0 then
+		maxH = initialHeight
+	end
+	local fitScale = math.min(1, (viewport.X - 40) / totalWidth, (viewport.Y - topOffset - bottomReserved) / maxH)
+	targetUiScale = math.clamp(fitScale * userScale, 0.45, 1.2)
+	if guiVisible then
+		play(uiScale, {
+			Scale = targetUiScale
+		}, 0.18)
+	else
+		uiScale.Scale = targetUiScale
+	end
+end
+updateScale()
+Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
+local frontOrder = 1
+local function createPanel(index, title)
+	local startPosition = UDim2.fromOffset((index - 1) * (columnWidth + columnGap), 0)
+	local savedPosition = savedPositions[title]
+	if type(savedPosition) == "table" and type(savedPosition.x) == "number" and type(savedPosition.y) == "number" then
+		startPosition = UDim2.fromOffset(savedPosition.x, savedPosition.y)
+	end
+	local panel = new("Frame", {
+		Name = title,
+		Position = startPosition,
+		Size = UDim2.fromOffset(columnWidth, headerHeight + headerGap),
+		BackgroundTransparency = 1,
+		Visible = false,
+	}, root)
+	local header = new("Frame", {
+		Size = UDim2.new(1, 0, 0, headerHeight),
+		BackgroundColor3 = colors.header,
+	}, panel)
+	round(header, 6)
+	local gloss = new("Frame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = white,
+		BackgroundTransparency = 1,
+	}, header)
+	round(gloss, 6)
+	local headerButton = new("TextButton", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		AutoButtonColor = false,
+		Font = font,
+		Text = title,
+		TextSize = 15,
+		TextColor3 = white,
+		ZIndex = 2,
+	}, header)
+	headerButton.MouseEnter:Connect(function()
+		play(gloss, {
+			BackgroundTransparency = 0.94
+		}, 0.14)
+	end)
+	headerButton.MouseLeave:Connect(function()
+		play(gloss, {
+			BackgroundTransparency = 1
+		}, 0.18)
+	end)
+	local body = new("Frame", {
+		Position = UDim2.fromOffset(0, headerHeight + headerGap),
+		Size = UDim2.new(1, 0, 0, bodyPadding * 2),
+		BackgroundColor3 = colors.background,
+		ClipsDescendants = true,
+	}, panel)
+	round(body, 6)
+	local scroll = new("ScrollingFrame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollBarThickness = 0,
+		ScrollBarImageTransparency = 1,
+		CanvasSize = UDim2.new(),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		ScrollingEnabled = false,
+		Active = false,
+	}, body)
+	padding(scroll, bodyPadding, bodyPadding, bodyPadding, bodyPadding)
+	new("UIListLayout", {
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, rowGap),
+	}, scroll)
+	local info = {
+		panel = panel,
+		body = body,
+		scroll = scroll,
+		modules = {},
+		bodyHeight = bodyPadding * 2,
+		collapsed = false,
+	}
+	panels[title] = info
+	local pressStart
+	local panelStart
+	local travelled = 0
+	local setDragging = dragTracker(function(input)
+		local delta = input.Position - pressStart
+		travelled = math.max(travelled, delta.Magnitude)
+		panel.Position = UDim2.fromOffset(
+			panelStart.X + delta.X / uiScale.Scale, panelStart.Y + delta.Y / uiScale.Scale)
+	end, function()
+		if travelled >= 4 and requestSave then
+			requestSave()
+		end
+	end)
+	headerButton.InputBegan:Connect(function(input)
+		if isPress(input) then
+			pressStart = input.Position
+			panelStart = Vector2.new(panel.Position.X.Offset, panel.Position.Y.Offset)
+			travelled = 0
+			frontOrder += 1
+			panel.ZIndex = frontOrder
+			setDragging(true)
+		end
+	end)
+	headerButton.InputEnded:Connect(function(input)
+		if not isPress(input) or travelled >= 4 then
+			return
+		end
+		info.collapsed = not info.collapsed
+		if info.collapsed then
+			play(body, {
+				Size = UDim2.new(1, 0, 0, 0)
+			}, 0.2)
+			play(panel, {
+				Size = UDim2.fromOffset(columnWidth, headerHeight + headerGap)
+			}, 0.2)
+			task.delay(0.18, function()
+				if info.collapsed then
+					body.Visible = false
+				end
+			end)
+		else
+			body.Visible = true
+			local h = computeBodyHeight(info)
+			info.bodyHeight = h
+			play(body, {
+				Size = UDim2.new(1, 0, 0, h)
+			}, 0.24, Enum.EasingStyle.Quint)
+			play(panel, {
+				Size = UDim2.fromOffset(columnWidth, headerHeight + headerGap + h)
+			}, 0.24, Enum.EasingStyle.Quint)
+		end
+		fitRootToContent(true)
+	end)
+	return info
+end
+for index, name in ipairs(categoryNames) do
+	createPanel(index, name)
+end
+local searchFrame = new("Frame", {
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, searchTop),
+	Size = UDim2.fromOffset(searchWidth, searchHeight),
+	BackgroundColor3 = colors.header,
+	ZIndex = 50,
+}, screenGui)
+round(searchFrame, 8)
+local searchScale = new("UIScale", {
+	Scale = 1
+}, searchFrame)
+local searchIcon = new("TextLabel", {
+	BackgroundTransparency = 1,
+	Position = UDim2.fromOffset(10, 8),
+	Size = UDim2.fromOffset(24, 24),
+	Text = "",
+	TextSize = 24,
+	TextColor3 = white,
+	ZIndex = 52,
+}, searchFrame)
+Icons.SetIcon(searchIcon, "search")
+local searchInput = new("TextBox", {
+	Size = UDim2.fromScale(1, 1),
+	BackgroundTransparency = 1,
+	Font = font,
+	TextSize = 15,
+	TextColor3 = white,
+	PlaceholderText = "Search modules...",
+	PlaceholderColor3 = white,
+	Text = "",
+	ClearTextOnFocus = false,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	ZIndex = 51,
+}, searchFrame)
+padding(searchInput, 40, 14, 0, 0)
+local searchList = new("ScrollingFrame", {
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, searchTop + searchHeight + 8),
+	Size = UDim2.fromOffset(searchWidth, 0),
+	BackgroundColor3 = colors.background,
+	BackgroundTransparency = 0,
+	BorderSizePixel = 0,
+	ScrollBarThickness = 0,
+	ScrollBarImageTransparency = 1,
+	CanvasSize = UDim2.new(),
+	AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	ScrollingDirection = Enum.ScrollingDirection.Y,
+	Visible = false,
+	ZIndex = 51,
+}, screenGui)
+round(searchList, 8)
+padding(searchList, 8, 8, 8, 8)
+new("UIListLayout", {
+	SortOrder = Enum.SortOrder.LayoutOrder,
+	Padding = UDim.new(0, rowGap),
+}, searchList)
+local searchRows = {}
+local searchInsts = {}
+local shownModules = {}
+local searchHasResults = false
+local function computeSearchHeight()
+	local h = 16
+	for index, module in ipairs(shownModules) do
+		h += rowHeight
+		if index > 1 then
+			h += rowGap
+		end
+		local inst = searchInsts[module]
+		if inst and inst.open and module._hasSettings then
+			h += settingsGap + inst.settingsHeight
+		end
+	end
+	return h
+end
+local function resizeSearchList(animate)
+	local size = UDim2.fromOffset(searchWidth, math.min(computeSearchHeight(), searchMaxHeight))
+	if animate then
+		play(searchList, {
+			Size = size
+		})
+	else
+		searchList.Size = size
+	end
+end
+local function getSearchRow(module)
+	local row = searchRows[module]
+	if not row then
+		local inst = {
+			open = false,
+			settingsHeight = 0
+		}
+		searchInsts[module] = inst
+		row = buildRow(searchList, module, 0, inst, function()
+			resizeSearchList(true)
+		end)
+		for _, descendant in ipairs(row:GetDescendants()) do
+			if descendant:IsA("GuiObject") then
+				descendant.ZIndex = 52
+			end
+		end
+		row.ZIndex = 52
+		searchRows[module] = row
+	end
+	return row
+end
+local function scoreMatch(module, query)
+	local name = module.Name:lower()
+	if name == query then
+		return 0
+	end
+	if name:sub(1, # query) == query then
+		return 1
+	end
+	local at = name:find(query, 1, true)
+	if at then
+		return 2 + at / 100
+	end
+	local category = (module.Category or ""):lower()
+	if category:find(query, 1, true) then
+		return 3
+	end
+	local matched = 1
+	for i = 1, # name do
+		if name:sub(i, i) == query:sub(matched, matched) then
+			matched += 1
+			if matched > # query then
+				return 4
+			end
+		end
+	end
+	return nil
+end
+local function updateSearch()
+	local query = (searchInput.Text:gsub("^%s*(.-)%s*$", "%1")):lower()
+	for _, row in pairs(searchRows) do
+		row.Visible = false
+	end
+	local matches = {}
+	if query ~= "" then
+		for _, module in ipairs(moduleList) do
+			local score = scoreMatch(module, query)
+			if score then
+				table.insert(matches, {
+					module = module,
+					score = score
+				})
+			end
+		end
+	end
+	table.sort(matches, function(a, b)
+		if a.score ~= b.score then
+			return a.score < b.score
+		end
+		return a.module.Name < b.module.Name
+	end)
+	shownModules = {}
+	for i = 1, math.min(# matches, maxResults) do
+		local module = matches[i].module
+		local row = getSearchRow(module)
+		row.LayoutOrder = i
+		row.Visible = true
+		table.insert(shownModules, module)
+	end
+	searchHasResults = # shownModules > 0
+	searchList.CanvasPosition = Vector2.new(0, 0)
+	if guiVisible and searchHasResults then
+		local wasVisible = searchList.Visible
+		if not wasVisible then
+			searchList.Size = UDim2.fromOffset(searchWidth, 0)
+		end
+		searchList.Visible = true
+		resizeSearchList(not wasVisible)
+	elseif searchList.Visible then
+		play(searchList, {
+			Size = UDim2.fromOffset(searchWidth, 0)
+		}, 0.14)
+		task.delay(0.15, function()
+			if not searchHasResults or not guiVisible then
+				searchList.Visible = false
+			end
+		end)
+	end
+end
+searchInput:GetPropertyChangedSignal("Text"):Connect(updateSearch)
+local dock = new("Frame", {
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, - dockBottom),
+	Size = UDim2.fromOffset(dockWidth, dockHeight),
+	BackgroundColor3 = colors.header,
+	ZIndex = 50,
+}, screenGui)
+round(dock, 8)
+local dockScale = new("UIScale", {
+	Scale = 1
+}, dock)
+local function iconButton(parent, iconName, x)
+	local button = new("TextButton", {
+		Position = UDim2.fromOffset(x, 4),
+		Size = UDim2.fromOffset(36, 36),
+		BackgroundColor3 = colors.row,
+		AutoButtonColor = false,
+		Text = "",
+		ZIndex = 51,
+	}, parent)
+	round(button, 6)
+	local icon = new("TextLabel", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(24, 24),
+		BackgroundTransparency = 1,
+		Text = "",
+		TextSize = 24,
+		TextColor3 = white,
+		ZIndex = 52,
+	}, button)
+	Icons.SetIcon(icon, iconName)
+	local pressScale = new("UIScale", {
+		Scale = 1
+	}, button)
+	button.MouseButton1Down:Connect(function()
+		play(pressScale, {
+			Scale = 0.9
+		}, 0.08)
+	end)
+	button.MouseButton1Up:Connect(function()
+		play(pressScale, {
+			Scale = 1
+		}, 0.16, Enum.EasingStyle.Back)
+	end)
+	button.MouseEnter:Connect(function()
+		play(button, {
+			BackgroundColor3 = colors.rowHover
+		})
+	end)
+	button.MouseLeave:Connect(function()
+		play(button, {
+			BackgroundColor3 = colors.row
+		})
+	end)
+	return button
+end
+local notesButton = iconButton(dock, "sticky-notes", 4)
+local renameButton = iconButton(dock, "user-round-pen", dockWidth - 80)
+local addProfileButton = iconButton(dock, "plus", dockWidth - 40)
+local nameBox = new("TextBox", {
+	Position = UDim2.fromOffset(48, 0),
+	Size = UDim2.fromOffset(dockWidth - 48 - 88, dockHeight),
+	BackgroundTransparency = 1,
+	Font = font,
+	TextSize = 15,
+	TextColor3 = white,
+	PlaceholderText = "Profile name",
+	PlaceholderColor3 = white,
+	Text = currentProfile,
+	ClearTextOnFocus = false,
+	ZIndex = 51,
+}, dock)
+local profileListOpen = false
+local profileList = new("ScrollingFrame", {
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, - (dockBottom + dockHeight + 8)),
+	Size = UDim2.fromOffset(dockWidth, 0),
+	BackgroundColor3 = colors.background,
+	BorderSizePixel = 0,
+	ScrollBarThickness = 0,
+	ScrollBarImageTransparency = 1,
+	CanvasSize = UDim2.new(),
+	AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	ScrollingDirection = Enum.ScrollingDirection.Y,
+	Visible = false,
+	ZIndex = 50,
+}, screenGui)
+round(profileList, 8)
+padding(profileList, 8, 8, 8, 8)
+new("UIListLayout", {
+	SortOrder = Enum.SortOrder.LayoutOrder,
+	Padding = UDim.new(0, 4),
+}, profileList)
+local cursor = new("TextLabel", {
+	BackgroundTransparency = 1,
+	Size = UDim2.fromOffset(18, 18),
+	Text = "",
+	TextSize = 18,
+	TextColor3 = white,
+	ZIndex = 1000,
+	Visible = false,
+	Active = false,
+	Selectable = false,
+}, cursorGui)
+Icons.SetIcon(cursor, "mouse-pointer-2")
+local previousMouseIcon = true
+local previousMouseBehavior = Enum.MouseBehavior.Default
+RunService:BindToRenderStep("ClickGuiCursor", Enum.RenderPriority.Last.Value, function()
+	if not guiVisible then
+		return
+	end
+	UserInputService.MouseIconEnabled = false
+	UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+	local location = UserInputService:GetMouseLocation()
+	cursor.Position = UDim2.fromOffset(location.X, location.Y)
+end)
+local function snapshot()
+	local enabled = {}
+	local settings = {}
+	local binds = {}
+	for _, module in ipairs(moduleList) do
+		enabled[module.Name] = module.Enabled
+		if module.Bind then
+			binds[module.Name] = module.Bind.Name
+		end
+		local values = {}
+		for _, cfg in ipairs(module._settingsConfig) do
+			values[cfg.name] = serializeSetting(cfg, module.Settings[cfg.name])
+		end
+		settings[module.Name] = values
+	end
+	return {
+		enabled = enabled,
+		settings = settings,
+		binds = binds
+	}
+end
+local function saveNow()
+	if # moduleList > 0 then
+		profiles[currentProfile] = snapshot()
+	end
+	local positions = {}
+	for title, info in pairs(panels) do
+		positions[title] = {
+			x = info.panel.Position.X.Offset,
+			y = info.panel.Position.Y.Offset,
+		}
+	end
+	writeConfig({
+		visible = guiVisible,
+		profile = currentProfile,
+		profiles = profiles,
+		positions = positions,
+		guiSettings = {
+			scale = userScale,
+			backdrop = backdropEnabled,
+			blurBackground = blurBackground,
+			notifications = notificationsEnabled,
+		},
+	})
+end
+local saveQueued = false
+requestSave = function()
+	if not initialized or loadingProfile or saveQueued then
+		return
+	end
+	saveQueued = true
+	task.delay(0.4, function()
+		saveQueued = false
+		saveNow()
+	end)
+end
+local function profileNames()
+	local names = {}
+	for name in pairs(profiles) do
+		table.insert(names, name)
+	end
+	table.sort(names)
+	return names
+end
+local renderProfileList
+local loadProfile
+local function updateNameBox()
+	nameBox.Text = currentProfile
+end
+local function resizeProfileList()
+	local rows = # profileNames()
+	local h = rows * 34 + math.max(rows - 1, 0) * 4 + 16
+	profileList.Size = UDim2.fromOffset(dockWidth, math.min(h, 260))
+	profileList.Position = UDim2.fromOffset(
+		dock.AbsolutePosition.X + dock.AbsoluteSize.X / 2, dock.AbsolutePosition.Y - 8)
+end
+dock:GetPropertyChangedSignal("AbsolutePosition"):Connect(function()
+	if profileListOpen then
+		resizeProfileList()
+	end
+end)
+renderProfileList = function()
+	resizeProfileList()
+	for _, child in ipairs(profileList:GetChildren()) do
+		if child:IsA("Frame") then
+			child:Destroy()
+		end
+	end
+	local names = profileNames()
+	local deletable = # names > 1
+	for index, name in ipairs(names) do
+		local row = new("Frame", {
+			Size = UDim2.new(1, 0, 0, 34),
+			BackgroundColor3 = colors.row,
+			LayoutOrder = index,
+			ZIndex = 51,
+		}, profileList)
+		round(row, 6)
+		if name == currentProfile then
+			local glow = new("Frame", {
+				Size = UDim2.fromScale(1, 1),
+				BackgroundColor3 = colors.accent,
+				BackgroundTransparency = glowOn,
+				ZIndex = 52,
+			}, row)
+			round(glow, 6)
+		end
+		local button = new("TextButton", {
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			AutoButtonColor = false,
+			Font = font,
+			Text = name,
+			TextSize = 14,
+			TextColor3 = white,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			ZIndex = 53,
+		}, row)
+		padding(button, 13, deletable and 38 or 13, 0, 0)
+		button.MouseEnter:Connect(function()
+			play(row, {
+				BackgroundColor3 = colors.rowHover
+			})
+		end)
+		button.MouseLeave:Connect(function()
+			play(row, {
+				BackgroundColor3 = colors.row
+			})
+		end)
+		button.Activated:Connect(function()
+			if name ~= currentProfile then
+				profiles[currentProfile] = snapshot()
+				loadProfile(name)
+			end
+		end)
+		if deletable then
+			local deleteButton = new("TextButton", {
+				AnchorPoint = Vector2.new(1, 0.5),
+				Position = UDim2.new(1, - 4, 0.5, 0),
+				Size = UDim2.fromOffset(26, 26),
+				BackgroundTransparency = 1,
+				AutoButtonColor = false,
+				Text = "",
+				ZIndex = 54,
+			}, row)
+			local deleteIcon = new("TextLabel", {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = UDim2.fromOffset(18, 18),
+				BackgroundTransparency = 1,
+				Text = "",
+				TextSize = 18,
+				TextColor3 = white,
+				ZIndex = 55,
+			}, deleteButton)
+			Icons.SetIcon(deleteIcon, "x")
+			deleteButton.Activated:Connect(function()
+				profiles[name] = nil
+				if name == currentProfile then
+					loadProfile(profileNames()[1], true)
+				else
+					renderProfileList()
+					requestSave()
+				end
+				if pushNotification then
+					pushNotification("Deleted profile " .. name)
+				end
+			end)
+		end
+	end
+	resizeProfileList()
+end
+loadProfile = function(name, suppressNotification)
+	if not profiles[name] then
+		return
+	end
+	loadingProfile = true
+	currentProfile = name
+	local snap = profiles[name]
+	for _, module in ipairs(moduleList) do
+		local savedSettings = type(snap.settings) == "table" and snap.settings[module.Name]
+		local savedBind = type(snap.binds) == "table" and snap.binds[module.Name]
+		module:SetBind(type(savedBind) == "string" and Enum.KeyCode[savedBind] or nil, false)
+		for _, cfg in ipairs(module._settingsConfig) do
+			local value = normalizeSetting(cfg, type(savedSettings) == "table" and savedSettings[cfg.name])
+			module:Set(cfg.name, value)
+		end
+		local savedEnabled = type(snap.enabled) == "table" and snap.enabled[module.Name]
+		if type(savedEnabled) ~= "boolean" then
+			savedEnabled = module.DefaultEnabled
+		end
+		module:_setEnabled(savedEnabled)
+	end
+	loadingProfile = false
+	if refreshArrayList then
+		refreshArrayList()
+	end
+	updateNameBox()
+	renderProfileList()
+	requestSave()
+	if not suppressNotification and pushNotification then
+		pushNotification("Loaded profile " .. name)
+	end
+end
+local function createProfile()
+	profiles[currentProfile] = snapshot()
+	local number = 1
+	while profiles["Profile " .. number] do
+		number += 1
+	end
+	local name = "Profile " .. number
+	profiles[name] = snapshot()
+	loadProfile(name, true)
+	if pushNotification then
+		pushNotification("Created profile " .. name)
+	end
+end
+local function renameProfile(newName)
+	newName = newName:gsub("^%s*(.-)%s*$", "%1"):sub(1, 24)
+	if newName == "" then
+		updateNameBox()
+		if pushNotification then
+			pushNotification("Profile name cannot be empty")
+		end
+		return
+	end
+	if newName == currentProfile then
+		updateNameBox()
+		return
+	end
+	if profiles[newName] then
+		updateNameBox()
+		if pushNotification then
+			pushNotification("Profile name already exists")
+		end
+		return
+	end
+	profiles[newName] = snapshot()
+	profiles[currentProfile] = nil
+	currentProfile = newName
+	updateNameBox()
+	renderProfileList()
+	requestSave()
+	if pushNotification then
+		pushNotification("Renamed profile " .. newName)
+	end
+end
+notesButton.Activated:Connect(function()
+	profileListOpen = not profileListOpen
+	if profileListOpen then
+		renderProfileList()
+		local targetSize = profileList.Size
+		profileList.Size = UDim2.fromOffset(dockWidth, 0)
+		profileList.BackgroundTransparency = 0.12
+		profileList.Visible = guiVisible
+		play(profileList, {
+			Size = targetSize,
+			BackgroundTransparency = 0
+		}, 0.22, Enum.EasingStyle.Back)
+	else
+		play(profileList, {
+			Size = UDim2.fromOffset(dockWidth, 0),
+			BackgroundTransparency = 0.12
+		}, 0.16)
+		task.delay(0.17, function()
+			if not profileListOpen then
+				profileList.Visible = false
+			end
+		end)
+	end
+end)
+renameButton.Activated:Connect(function()
+	nameBox:CaptureFocus()
+end)
+addProfileButton.Activated:Connect(createProfile)
+nameBox.FocusLost:Connect(function()
+	renameProfile(nameBox.Text)
+end)
+local settingsOpen = false
+local blurEffect = Lighting:FindFirstChild("NoxGuiBackgroundBlur")
+if blurEffect and not blurEffect:IsA("BlurEffect") then
+	blurEffect = nil
+end
+if not blurEffect then
+	blurEffect = Instance.new("BlurEffect")
+	blurEffect.Name = "NoxGuiBackgroundBlur"
+	blurEffect.Parent = Lighting
+end
+blurEffect.Size = 0
+blurEffect.Enabled = false
+local function updateBlur()
+	if guiVisible and blurBackground then
+		blurEffect.Enabled = true
+		play(blurEffect, {
+			Size = 18
+		}, 0.24)
+	else
+		play(blurEffect, {
+			Size = 0
+		}, 0.2)
+		task.delay(0.22, function()
+			if not (guiVisible and blurBackground) and blurEffect.Parent then
+				blurEffect.Enabled = false
+			end
+		end)
+	end
+end
+local settingsUi = {}
+settingsUi.build = function()
+	local settingsTab = new("TextButton", {
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 18, 1, - dockBottom),
+		Size = UDim2.fromOffset(44, 44),
+		BackgroundColor3 = colors.header,
+		AutoButtonColor = false,
+		Text = "",
+		Visible = false,
+		ZIndex = 60,
+	}, screenGui)
+	round(settingsTab, 8)
+	local settingsTabIcon = new("TextLabel", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(24, 24),
+		BackgroundTransparency = 1,
+		Text = "",
+		TextSize = 24,
+		TextColor3 = white,
+		ZIndex = 61,
+	}, settingsTab)
+	Icons.SetIcon(settingsTabIcon, "settings-2")
+	local settingsPanel = new("Frame", {
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 18, 1, - (dockBottom + 54)),
+		Size = UDim2.fromOffset(260, 200),
+		BackgroundColor3 = colors.background,
+		Visible = false,
+		ZIndex = 60,
+	}, screenGui)
+	round(settingsPanel, 9)
+	padding(settingsPanel, 14, 14, 12, 12)
+	local settingsTitle = text(settingsPanel, "GUI settings", 15, white)
+	settingsTitle.Size = UDim2.new(1, 0, 0, 22)
+	settingsTitle.ZIndex = 61
+	local scaleLabel = text(settingsPanel, "Interface scale", 13, colors.textDim)
+	scaleLabel.Position = UDim2.fromOffset(0, 34)
+	scaleLabel.Size = UDim2.new(1, 0, 0, 18)
+	scaleLabel.ZIndex = 61
+	local scaleValue = text(settingsPanel, string.format("%d%%", math.floor(userScale * 100 + 0.5)), 13, white, Enum.TextXAlignment.Right)
+	scaleValue.Position = UDim2.fromOffset(0, 34)
+	scaleValue.Size = UDim2.new(1, 0, 0, 18)
+	scaleValue.ZIndex = 61
+	local scaleTrack = new("TextButton", {
+		Position = UDim2.fromOffset(0, 62),
+		Size = UDim2.new(1, 0, 0, 7),
+		BackgroundColor3 = colors.track,
+		AutoButtonColor = false,
+		Text = "",
+		ZIndex = 61,
+	}, settingsPanel)
+	round(scaleTrack, 4)
+	local scaleFill = new("Frame", {
+		Size = UDim2.new((userScale - 0.65) / 0.55, 0, 1, 0),
+		BackgroundColor3 = colors.accent,
+		ZIndex = 62,
+	}, scaleTrack)
+	round(scaleFill, 4)
+	local function makeSettingsSwitch(label, y, initialValue, callback)
+		local row = new("Frame", {
+			Position = UDim2.fromOffset(0, y),
+			Size = UDim2.new(1, 0, 0, 28),
+			BackgroundTransparency = 1,
+			ZIndex = 61,
+		}, settingsPanel)
+		local lbl = text(row, label, 13, white)
+		lbl.Size = UDim2.new(1, - 50, 1, 0)
+		lbl.TextXAlignment = Enum.TextXAlignment.Left
+		lbl.ZIndex = 61
+		createSwitch(row, initialValue, callback, 61)
+		return row
+	end
+	makeSettingsSwitch("Backdrop effect", 84, backdropEnabled, function(value)
+		backdropEnabled = value
+		backdrop.BackgroundTransparency = backdropEnabled and 0.3 or 1
+		requestSave()
+	end)
+	makeSettingsSwitch("Blur background", 116, blurBackground, function(value)
+		blurBackground = value
+		updateBlur()
+		requestSave()
+	end)
+	makeSettingsSwitch("Notifications", 148, notificationsEnabled, function(value)
+		notificationsEnabled = value
+		requestSave()
+		if value and pushNotification then
+			pushNotification("Notifications enabled")
+		end
+	end)
+	local function setScaleFromX(x)
+		local alpha = math.clamp((x - scaleTrack.AbsolutePosition.X) / math.max(scaleTrack.AbsoluteSize.X, 1), 0, 1)
+		userScale = 0.65 + alpha * 0.55
+		scaleFill.Size = UDim2.new(alpha, 0, 1, 0)
+		scaleValue.Text = string.format("%d%%", math.floor(userScale * 100 + 0.5))
+		updateScale()
+		requestSave()
+	end
+	local scaleDragging = dragTracker(function(input)
+		setScaleFromX(input.Position.X)
+	end)
+	scaleTrack.InputBegan:Connect(function(input)
+		if isPress(input) then
+			scaleDragging(true)
+			setScaleFromX(input.Position.X)
+		end
+	end)
+	settingsTab.Activated:Connect(function()
+		settingsOpen = not settingsOpen
+		settingsPanel.Visible = true
+		if settingsOpen then
+			settingsPanel.Position = UDim2.new(0, 18, 1, - (dockBottom + 48))
+			settingsPanel.BackgroundTransparency = 0.15
+			play(settingsPanel, {
+				Position = UDim2.new(0, 18, 1, - (dockBottom + 54)),
+				BackgroundTransparency = 0,
+			}, 0.2, Enum.EasingStyle.Back)
+			play(settingsTab, {
+				BackgroundColor3 = colors.accent
+			}, 0.15)
+		else
+			play(settingsPanel, {
+				Position = UDim2.new(0, 18, 1, - (dockBottom + 42)),
+				BackgroundTransparency = 0.2,
+			}, 0.14)
+			play(settingsTab, {
+				BackgroundColor3 = colors.header
+			}, 0.15)
+			task.delay(0.15, function()
+				if not settingsOpen then
+					settingsPanel.Visible = false
+				end
+			end)
+		end
+	end)
+	settingsTab.MouseEnter:Connect(function()
+		play(settingsTab, {
+			BackgroundColor3 = colors.rowHover
+		}, 0.12)
+	end)
+	settingsTab.MouseLeave:Connect(function()
+		play(settingsTab, {
+			BackgroundColor3 = settingsOpen and colors.accent or colors.header
+		}, 0.12)
+	end)
+	settingsUi.tab = settingsTab
+	settingsUi.panel = settingsPanel
+end
+settingsUi.build()
+local function setGuiVisible(visible)
+	local wasVisible = guiVisible
+	if wasVisible == visible then
+		if not visible then
+			screenGui.Enabled = false
+			cursorGui.Enabled = false
+			root.Visible = false
+			backdrop.Visible = false
+			searchFrame.Visible = false
+			searchList.Visible = false
+			dock.Visible = false
+			profileList.Visible = false
+			settingsUi.tab.Visible = false
+			settingsUi.panel.Visible = false
+			cursor.Visible = false
+			modalButton.Modal = false
+			if hideTooltip then
+				hideTooltip()
+			end
+			updateBlur()
+		end
+		return
+	end
+	guiVisible = visible
+	updateBlur()
+	if visible then
+		screenGui.Enabled = true
+		cursorGui.Enabled = true
+		root.Visible = true
+		backdrop.Visible = true
+		searchFrame.Visible = true
+		searchList.Visible = searchHasResults
+		dock.Visible = true
+		profileList.Visible = profileListOpen
+		settingsUi.tab.Visible = true
+		settingsUi.panel.Visible = settingsOpen
+		cursor.Visible = true
+		modalButton.Modal = true
+		previousMouseIcon = UserInputService.MouseIconEnabled
+		previousMouseBehavior = UserInputService.MouseBehavior
+		UserInputService.MouseIconEnabled = false
+		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+		uiScale.Scale = targetUiScale * 0.965
+		backdrop.BackgroundTransparency = 1
+		searchScale.Scale = 0.96
+		dockScale.Scale = 0.96
+		play(uiScale, {
+			Scale = targetUiScale
+		}, 0.24, Enum.EasingStyle.Back)
+		play(searchScale, {
+			Scale = 1
+		}, 0.22, Enum.EasingStyle.Back)
+		play(dockScale, {
+			Scale = 1
+		}, 0.22, Enum.EasingStyle.Back)
+		play(backdrop, {
+			BackgroundTransparency = backdropEnabled and 0.3 or 1
+		}, 0.22)
+	else
+		cursor.Visible = false
+		cursorGui.Enabled = false
+		modalButton.Modal = false
+		if hideTooltip then
+			hideTooltip()
+		end
+		UserInputService.MouseIconEnabled = previousMouseIcon
+		UserInputService.MouseBehavior = previousMouseBehavior
+		play(uiScale, {
+			Scale = targetUiScale * 0.965
+		}, 0.14)
+		play(searchScale, {
+			Scale = 0.97
+		}, 0.14)
+		play(dockScale, {
+			Scale = 0.97
+		}, 0.14)
+		play(backdrop, {
+			BackgroundTransparency = 1
+		}, 0.14)
+		task.delay(0.16, function()
+			if not guiVisible then
+				screenGui.Enabled = false
+				root.Visible = false
+				backdrop.Visible = false
+			end
+		end)
+	end
+	requestSave()
+end
+UserInputService.InputBegan:Connect(function(input, processed)
+	local pending = Module.PendingBind
+	if pending and input.UserInputType == Enum.UserInputType.Keyboard then
+		if input.KeyCode == Enum.KeyCode.Escape then
+			Module.PendingBind = nil
+			pending._lastBindTap = nil
+			pending:SetBind(pending.Bind, false)
+		elseif input.KeyCode ~= Enum.KeyCode.Unknown then
+			Module.PendingBind = nil
+			pending._lastBindTap = nil
+			pending:SetBind(input.KeyCode)
+		end
+		return
+	end
+	local focusedTextBox = UserInputService:GetFocusedTextBox()
+	if not focusedTextBox and input.UserInputType == Enum.UserInputType.Keyboard then
+		for _, module in ipairs(moduleList) do
+			if module.Bind and module.Bind == input.KeyCode then
+				module:_setEnabled(not module.Enabled)
+				return
+			end
+		end
+	end
+	if processed then
+		return
+	end
+	if input.KeyCode == Enum.KeyCode.RightShift then
+		setGuiVisible(not guiVisible)
+	end
+end)
+local function addButton(categoryName, moduleName, defaultEnabled, settingsConfig, tooltip)
+	local info = panels[categoryName]
+	if not info then
+		warn("[ClickGui] Unknown category: " .. tostring(categoryName))
+		return nil
+	end
+	if modules[moduleName] then
+		return modules[moduleName]
+	end
+	local snap = profiles[currentProfile]
+	local savedSettings = type(snap) == "table" and type(snap.settings) == "table" and snap.settings[moduleName]
+	local savedEnabled = type(snap) == "table" and type(snap.enabled) == "table" and snap.enabled[moduleName]
+	local savedBind = type(snap) == "table" and type(snap.binds) == "table" and snap.binds[moduleName]
+	if moduleName == "ArrayList" and type(savedSettings) == "table" then
+		if savedSettings["Render Background"] == nil and savedSettings["Row Backgrounds"] ~= nil then
+			savedSettings["Render Background"] = savedSettings["Row Backgrounds"]
+		end
+	end
+	local module = Module.new(moduleName, settingsConfig, type(savedSettings) == "table" and savedSettings or nil)
+	if type(savedBind) == "string" and Enum.KeyCode[savedBind] then
+		module.Bind = Enum.KeyCode[savedBind]
+	end
+	module.Category = categoryName
+	module.DefaultEnabled = defaultEnabled or false
+	module.Tooltip = tooltip
+	if type(savedEnabled) == "boolean" then
+		module.Enabled = savedEnabled
+	else
+		module.Enabled = module.DefaultEnabled
+	end
+	module._panelRow = {
+		open = false,
+		settingsHeight = 0
+	}
+	modules[moduleName] = module
+	table.insert(moduleList, module)
+	local order = # info.modules + 1
+	buildRow(info.scroll, module, order, module._panelRow, function()
+		refreshPanel(info, true)
+	end)
+	table.insert(info.modules, module)
+	info.scroll.ScrollingEnabled = # info.modules > maxRows
+	if refreshArrayList then
+		refreshArrayList()
+	end
+	if not info.panel.Visible then
+		info.panel.Visible = true
+	end
+	local h = computeBodyHeight(info)
+	info.bodyHeight = h
+	local bodySize = UDim2.new(1, 0, 0, h)
+	local panelSize = UDim2.fromOffset(columnWidth, headerHeight + headerGap + h)
+	if initialized then
+		play(info.body, {
+			Size = bodySize
+		})
+		play(info.panel, {
+			Size = panelSize
+		})
+		fitRootToContent(true)
+	else
+		info.body.Size = bodySize
+		info.panel.Size = panelSize
+	end
+	return module
+end
+local function createArrayList()
+	local rowCache = {}
+	local refreshVersion = 0
+	local sidePadding = 8
+	local extraGap = 5
+	local gui = new("ScreenGui", {
+		Name = "NoxArrayList",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		DisplayOrder = maxDisplayOrder - 2,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+	}, playerGui)
+	gui.Enabled = false
+	local root = new("Frame", {
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, - 6, 0, 6),
+		Size = UDim2.fromOffset(1, 1),
+		BackgroundTransparency = 1,
+		ClipsDescendants = false,
+		Active = false,
+	}, gui)
+	local rows = new("Frame", {
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.fromScale(1, 0),
+		Size = UDim2.new(1, 0, 0, 0),
+		BackgroundTransparency = 1,
+		ClipsDescendants = false,
+		Active = false,
+	}, root)
+	local layout = new("UIListLayout", {
+		FillDirection = Enum.FillDirection.Vertical,
+		HorizontalAlignment = Enum.HorizontalAlignment.Right,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, 0),
+	}, rows)
+	local function setColor(color)
+		for _, view in pairs(rowCache) do
+			if view.label and view.label.Parent then
+				view.label.TextColor3 = color
+			end
+		end
+	end
+	local function getExtraText(module)
+		if module.Name == "Speed" then
+			local speed = tonumber(module.Settings.Speed) or 0
+			return speed >= 20 and "blatant" or "legit"
+		elseif module.Name == "Fly" then
+			return "blatant"
+		end
+		local cfg
+		for _, setting in ipairs(module._settingsConfig or {}) do
+			local settingType = tostring(setting.type or ""):lower()
+			if settingType ~= "bind" and settingType ~= "keybind" and settingType ~= "key" then
+				cfg = setting
+				break
+			end
+		end
+		if not cfg then
+			return ""
+		end
+		local value = module.Settings[cfg.name]
+		if value == nil then
+			return ""
+		end
+		if typeof(value) == "Color3" then
+			return colorToHex(value)
+		elseif type(value) == "boolean" then
+			return value and "on" or "off"
+		end
+		local suffix = cfg.suffix or cfg.unit or ""
+		return tostring(value) .. (suffix ~= "" and tostring(suffix) or "")
+	end
+	local function removeRow(module)
+		local view = rowCache[module]
+		if not view then
+			return
+		end
+		rowCache[module] = nil
+		play(view.wrapper, {
+			Size = UDim2.fromOffset(view.width, 0),
+		}, 0.17, Enum.EasingStyle.Quint)
+		play(view.row, {
+			Size = UDim2.fromOffset(view.width + 6, 0),
+			BackgroundTransparency = 1,
+		}, 0.17, Enum.EasingStyle.Quint)
+		play(view.label, {
+			TextTransparency = 1
+		}, 0.12)
+		if view.extra then
+			play(view.extra, {
+				TextTransparency = 1
+			}, 0.12)
+		end
+		task.delay(0.19, function()
+			if view.wrapper and view.wrapper.Parent then
+				view.wrapper:Destroy()
+			end
+		end)
+	end
+	local function layoutRow(view, entry, fontSize)
+		view.width = entry.width
+		view.label.Position = UDim2.fromOffset(sidePadding, 0)
+		view.label.Size = UDim2.new(0, entry.nameWidth, 1, 0)
+		view.label.TextSize = fontSize
+		view.label.Text = entry.module.Name
+		if entry.extraText ~= "" then
+			if not view.extra then
+				view.extra = new("TextLabel", {
+					BackgroundTransparency = 1,
+					Font = font,
+					TextColor3 = Color3.fromRGB(155, 155, 155),
+					TextXAlignment = Enum.TextXAlignment.Left,
+					TextYAlignment = Enum.TextYAlignment.Center,
+					TextTruncate = Enum.TextTruncate.None,
+					TextWrapped = false,
+					Active = false,
+					Selectable = false,
+				}, view.row)
+			end
+			view.extra.Position = UDim2.fromOffset(sidePadding + entry.nameWidth + extraGap, 0)
+			view.extra.Size = UDim2.new(0, entry.extraWidth, 1, 0)
+			view.extra.Text = entry.extraText
+			view.extra.TextSize = fontSize
+			view.extra.TextTransparency = 0
+		elseif view.extra then
+			view.extra:Destroy()
+			view.extra = nil
+		end
+	end
+	local function createRow(module, entry, order, rowHeight, fontSize, textColor, renderBackground)
+		local wrapper = new("Frame", {
+			Size = UDim2.fromOffset(entry.width, 0),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			LayoutOrder = order,
+			ClipsDescendants = true,
+			Active = false,
+		}, rows)
+		local row = new("Frame", {
+			Size = UDim2.fromOffset(entry.width + 6, 0),
+			BackgroundColor3 = Color3.fromRGB(5, 7, 10),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			ClipsDescendants = false,
+			Active = false,
+		}, wrapper)
+		round(row, 6)
+		local label = new("TextLabel", {
+			BackgroundTransparency = 1,
+			Font = font,
+			Text = module.Name,
+			TextSize = fontSize,
+			TextColor3 = textColor,
+			TextTransparency = 1,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextYAlignment = Enum.TextYAlignment.Center,
+			TextTruncate = Enum.TextTruncate.None,
+			TextWrapped = false,
+			Active = false,
+			Selectable = false,
+		}, row)
+		local view = {
+			row = row,
+			wrapper = wrapper,
+			label = label,
+			extra = nil,
+			width = entry.width,
+		}
+		rowCache[module] = view
+		layoutRow(view, entry, fontSize)
+		if view.extra then
+			view.extra.TextTransparency = 1
+		end
+		play(wrapper, {
+			Size = UDim2.fromOffset(entry.width, rowHeight),
+		}, 0.2, Enum.EasingStyle.Quint)
+		play(row, {
+			Size = UDim2.fromOffset(entry.width + 6, rowHeight),
+			BackgroundTransparency = renderBackground and 0.15 or 1,
+		}, 0.2, Enum.EasingStyle.Quint)
+		play(label, {
+			TextTransparency = 0
+		}, 0.18)
+		if view.extra then
+			play(view.extra, {
+				TextTransparency = 0
+			}, 0.18)
+		end
+	end
+	local function refresh()
+		refreshVersion += 1
+		local version = refreshVersion
+		local arrayModule = modules.ArrayList
+		local enabled = arrayModule and arrayModule.Enabled
+		if not enabled then
+			for module in pairs(rowCache) do
+				removeRow(module)
+			end
+			task.delay(0.2, function()
+				if refreshVersion == version and not (modules.ArrayList and modules.ArrayList.Enabled) then
+					gui.Enabled = false
+				end
+			end)
+			return
+		end
+		gui.Enabled = true
+		local fontSize = arrayModule:Get("Text Size") or 20
+		local textColor = arrayModule:Get("Text Color") or white
+		local renderBackground = arrayModule:Get("Render Background") ~= false
+		local sortBy = arrayModule:Get("Sort By") or "Length"
+		local rowHeight = math.floor(fontSize + 5)
+		local active = {}
+		local activeSet = {}
+		local maxWidth = 1
+		for index, module in ipairs(moduleList) do
+			if module.Enabled and not module.Silent and module.Name ~= "ArrayList" then
+				local extraText = getExtraText(module)
+				local nameWidth = math.ceil(TextService:GetTextSize(module.Name, fontSize, font, Vector2.new(4096, 64)).X)
+				local extraWidth = extraText ~= "" and math.ceil(TextService:GetTextSize(extraText, fontSize, font, Vector2.new(2048, 64)).X) or 0
+				local gap = extraText ~= "" and extraGap or 0
+				local width = sidePadding + nameWidth + gap + extraWidth + sidePadding
+				table.insert(active, {
+					module = module,
+					order = index,
+					width = width,
+					nameWidth = nameWidth,
+					extraWidth = extraWidth,
+					extraText = extraText,
+				})
+				activeSet[module] = true
+				maxWidth = math.max(maxWidth, width)
+			end
+		end
+		table.sort(active, function(a, b)
+			if sortBy == "Alphabetical" then
+				local first = a.module.Name:lower()
+				local second = b.module.Name:lower()
+				if first ~= second then
+					return first < second
+				end
+				return a.order < b.order
+			end
+			if a.width ~= b.width then
+				return a.width > b.width
+			end
+			return a.order < b.order
+		end)
+		for module in pairs(rowCache) do
+			if not activeSet[module] then
+				removeRow(module)
+			end
+		end
+		for index, entry in ipairs(active) do
+			local view = rowCache[entry.module]
+			if not view then
+				createRow(entry.module, entry, index, rowHeight, fontSize, textColor, renderBackground)
+			else
+				view.wrapper.LayoutOrder = index
+				layoutRow(view, entry, fontSize)
+				view.label.TextColor3 = textColor
+				play(view.wrapper, {
+					Size = UDim2.fromOffset(entry.width, rowHeight),
+				}, 0.16, Enum.EasingStyle.Quint)
+				play(view.row, {
+					Size = UDim2.fromOffset(entry.width + 6, rowHeight),
+					BackgroundTransparency = renderBackground and 0.15 or 1,
+				}, 0.16, Enum.EasingStyle.Quint)
+			end
+		end
+		local contentHeight = # active > 0 and (# active * rowHeight) or 0
+		rows.Size = UDim2.new(1, 0, 0, contentHeight)
+		root.Size = UDim2.fromOffset(maxWidth, contentHeight)
+	end
+	return {
+		Gui = gui,
+		Refresh = refresh,
+		SetColor = setColor
+	}
+end
+local arrayListUi = createArrayList()
+refreshArrayList = arrayListUi.Refresh
+local function run(callback)
+	local ok, err = pcall(callback)
+	if not ok then
+		warn("[ClickGui] " .. tostring(err))
+	end
+end
+run(function()
+	local arrayList = addButton("Client", "ArrayList", false, {
+		{
+			type = "toggle",
+			name = "Render Background",
+			default = true
+		},
+		{
+			type = "dropdown",
+			name = "Sort By",
+			options = {
+				"Length",
+				"Alphabetical"
+			},
+			default = "Length"
+		},
+		{
+			type = "slider",
+			name = "Text Size",
+			min = 20,
+			max = 40,
+			default = 20,
+			step = 1
+		},
+		{
+			type = "color",
+			name = "Text Color",
+			default = Color3.fromRGB(57, 157, 222),
+			onPreview = function(color)
+				arrayListUi.SetColor(color)
+			end,
+		},
+	}, "Displays all currently enabled modules on screen")
+	arrayList:OnChange(function(_, key, value)
+		if key == "Text Color" then
+			arrayListUi.SetColor(value)
+		else
+			refreshArrayList()
+		end
+	end)
+	refreshArrayList()
+end)
+run(function()
+	local fullbright = addButton("Render", "FullBright", false, nil, "Brightens the map by overriding lighting")
+	local originalLighting
+	fullbright:Toggle(function(enabled)
+		if enabled then
+			originalLighting = {
+				Ambient = Lighting.Ambient,
+				OutdoorAmbient = Lighting.OutdoorAmbient,
+				Brightness = Lighting.Brightness,
+				ClockTime = Lighting.ClockTime,
+				ExposureCompensation = Lighting.ExposureCompensation,
+			}
+			Lighting.Ambient = white
+			Lighting.OutdoorAmbient = white
+			Lighting.Brightness = 3
+		elseif originalLighting then
+			for property, value in pairs(originalLighting) do
+				Lighting[property] = value
+			end
+			originalLighting = nil
+		end
+	end)
+end)
+run(function()
+	local speed = addButton("Movement", "Speed", false, {
+		{
+			type = "slider",
+			name = "Speed",
+			min = 16,
+			max = 150,
+			default = 50,
+			step = 1
+		},
+	}, "Moves you at a fixed velocity in studs per second")
+	speed:OnChange(function()
+		if refreshArrayList then
+			refreshArrayList()
+		end
+	end)
+	local connection
+	local function stop()
+		if connection then
+			connection:Disconnect()
+			connection = nil
+		end
+	end
+	local function start()
+		stop()
+		connection = RunService.Heartbeat:Connect(function()
+			local character = player.Character
+			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+			local root = character and character:FindFirstChild("HumanoidRootPart")
+			if not humanoid or not root or humanoid.Health <= 0 or humanoid.Sit then
+				return
+			end
+			local direction = Vector3.new(humanoid.MoveDirection.X, 0, humanoid.MoveDirection.Z)
+			if direction.Magnitude < 0.01 then
+				return
+			end
+			direction = direction.Unit
+			local amount = speed:Get("Speed")
+			local boostModule = modules["Damage Boost"]
+			if boostModule and boostModule.GetMultiplier then
+				amount *= boostModule.GetMultiplier()
+			end
+			local current = root.AssemblyLinearVelocity
+			root.AssemblyLinearVelocity = Vector3.new(direction.X * amount, current.Y, direction.Z * amount)
+		end)
+	end
+	speed:Toggle(function(enabled)
+		if enabled then
+			start()
+		else
+			stop()
+		end
+	end)
+end)
+run(function()
+	local fly = addButton("Movement", "Fly", false, {
+		{
+			type = "slider",
+			name = "Horizontal Speed",
+			min = 23,
+			max = 150,
+			default = 50,
+			step = 1
+		},
+		{
+			type = "slider",
+			name = "Vertical Speed",
+			min = 23,
+			max = 150,
+			default = 50,
+			step = 1
+		},
+	}, "Lets you fly. WASD to move, Space up, Ctrl or Shift down")
+	local connection
+	local bodyVelocity
+	local function stop()
+		if connection then
+			connection:Disconnect()
+			connection = nil
+		end
+		if bodyVelocity then
+			bodyVelocity:Destroy()
+			bodyVelocity = nil
+		end
+	end
+	local function start()
+		stop()
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if not root then
+			return
+		end
+		bodyVelocity = Instance.new("BodyVelocity")
+		bodyVelocity.Name = "FlyVelocity"
+		bodyVelocity.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+		bodyVelocity.Velocity = Vector3.zero
+		bodyVelocity.Parent = root
+		connection = RunService.Heartbeat:Connect(function()
+			local character = player.Character
+			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+			local root = character and character:FindFirstChild("HumanoidRootPart")
+			if not humanoid or not root or humanoid.Health <= 0 then
+				return
+			end
+
+			-- Reattach after a respawn
+			if bodyVelocity.Parent ~= root then
+				bodyVelocity.Parent = root
+			end
+			local typing = UserInputService:GetFocusedTextBox() ~= nil
+			local camera = Workspace.CurrentCamera
+			local look = Vector3.new(camera.CFrame.LookVector.X, 0, camera.CFrame.LookVector.Z)
+			local right = Vector3.new(camera.CFrame.RightVector.X, 0, camera.CFrame.RightVector.Z)
+			if look.Magnitude > 0 then
+				look = look.Unit
+			end
+			if right.Magnitude > 0 then
+				right = right.Unit
+			end
+			local move = Vector3.zero
+			local vertical = 0
+			if not typing then
+				if UserInputService:IsKeyDown(Enum.KeyCode.W) then
+					move += look
+				end
+				if UserInputService:IsKeyDown(Enum.KeyCode.S) then
+					move -= look
+				end
+				if UserInputService:IsKeyDown(Enum.KeyCode.D) then
+					move += right
+				end
+				if UserInputService:IsKeyDown(Enum.KeyCode.A) then
+					move -= right
+				end
+				if UserInputService:IsKeyDown(Enum.KeyCode.Space) then
+					vertical += 1
+				end
+				if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then
+					vertical -= 1
+				end
+			end
+			if move.Magnitude > 0 then
+				move = move.Unit * fly:Get("Horizontal Speed")
+			end
+			bodyVelocity.Velocity = Vector3.new(move.X, vertical * fly:Get("Vertical Speed"), move.Z)
+		end)
+	end
+	fly:Toggle(function(enabled)
+		if enabled then
+			start()
+		else
+			stop()
+		end
+	end)
+end)
+run(function()
+	local ContextActionService = game:GetService("ContextActionService")
+	local ReplicatedStorage = game:GetService("ReplicatedStorage")
+	local localPlayer = player
+	local MountZipline = ReplicatedStorage
+		.rbxts_include.node_modules["@rbxts"]
+		.net.out._NetManaged.MountZipline
+	local FLY_UP_ACTION = "ZiplineInfiniteFlyUp"
+	local FLY_DOWN_ACTION = "ZiplineInfiniteFlyDown"
+	local session = 0
+	local heartbeat
+	local seatPart
+	local originalAnchored
+	local flyUp = false
+	local flyDown = false
+	local savedJumpState
+	local starting = false
+	local ZiplineInfiniteFly
+	local function notify(msg)
+		if pushNotification then
+			pushNotification("ZiplineInfiniteFly: " .. tostring(msg))
+		end
+	end
+	local function getHumanoid()
+		local char = localPlayer.Character
+		return char and char:FindFirstChildOfClass("Humanoid")
+	end
+	local function disableJump()
+		local hum = getHumanoid()
+		if hum then
+			pcall(function()
+				savedJumpState = hum:GetStateEnabled(Enum.HumanoidStateType.Jumping)
+				hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
+			end)
+		end
+	end
+	local function restoreJump()
+		local hum = getHumanoid()
+		if hum and savedJumpState ~= nil then
+			pcall(function()
+				hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, savedJumpState)
+			end)
+		end
+		savedJumpState = nil
+	end
+	local function unsit()
+		local hum = getHumanoid()
+		if hum and hum.Sit then
+			hum.Sit = false
+			hum.Jump = true
+		end
+	end
+	local function getCursorWorldPoint()
+		local mouse = UserInputService:GetMouseLocation()
+		local unitRay = Workspace.CurrentCamera:ViewportPointToRay(mouse.X, mouse.Y)
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = {
+			localPlayer.Character
+		}
+		local result = Workspace:Raycast(unitRay.Origin, unitRay.Direction * 3000, params)
+		if result then
+			return result.Position
+		end
+		return unitRay.Origin + unitRay.Direction * 3000
+	end
+	local function stopFly()
+		if heartbeat then
+			heartbeat:Disconnect()
+			heartbeat = nil
+		end
+		if seatPart and seatPart.Parent then
+			pcall(function()
+				seatPart.Anchored = originalAnchored
+			end)
+		end
+		seatPart = nil
+		originalAnchored = nil
+		flyUp = false
+		flyDown = false
+	end
+	local function startFly(part, mySession)
+		seatPart = part
+		originalAnchored = part.Anchored
+		part.Anchored = false
+		part.CanCollide = false
+		heartbeat = RunService.Heartbeat:Connect(function(dt)
+			if session ~= mySession then
+				return
+			end
+			if not part or not part.Parent then
+				return
+			end
+			part.AssemblyLinearVelocity = Vector3.zero
+			part.AssemblyAngularVelocity = Vector3.zero
+			local hSpeed = ZiplineInfiniteFly:Get("Horizontal Speed")
+			local vSpeed = ZiplineInfiniteFly:Get("Vertical Speed")
+			local look = Workspace.CurrentCamera.CFrame.LookVector
+			local right = Workspace.CurrentCamera.CFrame.RightVector
+			look = Vector3.new(look.X, 0, look.Z)
+			right = Vector3.new(right.X, 0, right.Z)
+			if look.Magnitude > 0 then
+				look = look.Unit
+			end
+			if right.Magnitude > 0 then
+				right = right.Unit
+			end
+			local move = Vector3.zero
+			if UserInputService:IsKeyDown(Enum.KeyCode.W) then
+				move += look
+			end
+			if UserInputService:IsKeyDown(Enum.KeyCode.S) then
+				move -= look
+			end
+			if UserInputService:IsKeyDown(Enum.KeyCode.A) then
+				move -= right
+			end
+			if UserInputService:IsKeyDown(Enum.KeyCode.D) then
+				move += right
+			end
+			if move.Magnitude > 0 then
+				move = move.Unit * hSpeed
+			end
+			local y = 0
+			if flyUp or UserInputService:IsKeyDown(Enum.KeyCode.V) then
+				y += vSpeed
+			end
+			if flyDown or UserInputService:IsKeyDown(Enum.KeyCode.Z) or UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) or UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.RightControl) then
+				y -= vSpeed
+			end
+			local cursor = getCursorWorldPoint()
+			local faceTarget = Vector3.new(cursor.X, part.Position.Y, cursor.Z)
+			local newCF
+			if (faceTarget - part.Position).Magnitude > 0.1 then
+				newCF = CFrame.lookAt(part.Position, faceTarget)
+			else
+				newCF = part.CFrame
+			end
+			part.CFrame = newCF + Vector3.new(move.X, y, move.Z) * dt
+			part.AssemblyLinearVelocity = Vector3.zero
+			part.AssemblyAngularVelocity = Vector3.zero
+		end)
+	end
+	local function findZiplineBase(root)
+		local best, bestD = nil, math.huge
+		for _, obj in Workspace:GetDescendants() do
+			if obj.Name == "zipline_base" and obj:IsA("BasePart") then
+				local d = (obj.Position - root.Position).Magnitude
+				if d < bestD then
+					bestD = d
+					best = obj
+				end
+			end
+		end
+		return best, bestD
+	end
+	local function selfDisable()
+		task.spawn(function()
+			task.wait(0.05)
+			if ZiplineInfiniteFly then
+				ZiplineInfiniteFly:_setEnabled(false)
+			end
+		end)
+	end
+	local function bindFlyKeys()
+		ContextActionService:BindAction(FLY_UP_ACTION, function(_, state)
+			if state == Enum.UserInputState.Begin then
+				flyUp = true
+			elseif state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel then
+				flyUp = false
+			end
+			return Enum.ContextActionResult.Sink
+		end, false, Enum.KeyCode.Space)
+		ContextActionService:BindAction(FLY_DOWN_ACTION, function(_, state)
+			if state == Enum.UserInputState.Begin then
+				flyDown = true
+			elseif state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel then
+				flyDown = false
+			end
+			return Enum.ContextActionResult.Sink
+		end, false, Enum.KeyCode.LeftControl, Enum.KeyCode.RightControl)
+	end
+	local function unbindFlyKeys()
+		ContextActionService:UnbindAction(FLY_UP_ACTION)
+		ContextActionService:UnbindAction(FLY_DOWN_ACTION)
+	end
+	local function start()
+		local character = localPlayer.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if not root then
+			notify("Character not found.")
+			return false
+		end
+		local base, dist = findZiplineBase(root)
+		local maxRange = ZiplineInfiniteFly:Get("Search Radius")
+		local nearestText = (dist == math.huge and "none in map") or (tostring(math.floor(dist * 10) / 10) .. " studs")
+		if not base or dist > maxRange then
+			notify("No zipline found within " .. maxRange .. " studs (nearest: " .. nearestText .. ")")
+			return false
+		end
+		local pos = base.Position
+		local invoked = pcall(function()
+			MountZipline:InvokeServer({
+				ziplineBasePosition = Vector3.new(
+					math.round(pos.X / 3), math.round(pos.Y / 3), math.round(pos.Z / 3)),
+				character = localPlayer.Character,
+			})
+		end)
+		if not invoked then
+			notify("MountZipline request failed.")
+			return false
+		end
+		local ap = root:FindFirstChild("AudioPlayer")
+		if ap then
+			ap:Destroy()
+		end
+		notify("Flying! WASD to move, Space up, Control down.")
+		disableJump()
+		bindFlyKeys()
+		session += 1
+		local mySession = session
+		task.spawn(function()
+			local deadline = tick() + 8
+			while session == mySession do
+				local seat = Workspace:FindFirstChild("Seat")
+				if seat then
+					local part = seat:IsA("BasePart") and seat or (seat:IsA("Model") and seat.PrimaryPart)
+					if part then
+						startFly(part, mySession)
+					end
+					return
+				end
+				if tick() > deadline then
+					if session == mySession then
+						notify("Seat never appeared within 8s - disabling.")
+						selfDisable()
+					end
+					return
+				end
+				task.wait(0.2)
+			end
+		end)
+		return true
+	end
+	local function stop()
+		session += 1
+		unbindFlyKeys()
+		stopFly()
+		restoreJump()
+		unsit()
+	end
+	ZiplineInfiniteFly = addButton("Exploits", "ZiplineInfiniteFly", false, {
+		{
+			type = "slider",
+			name = "Horizontal Speed",
+			min = 5,
+			max = 80,
+			default = 23,
+			step = 1
+		},
+		{
+			type = "slider",
+			name = "Vertical Speed",
+			min = 10,
+			max = 120,
+			default = 50,
+			step = 1
+		},
+		{
+			type = "slider",
+			name = "Search Radius",
+			min = 1,
+			max = 18,
+			default = 15,
+			step = 0.1
+		},
+	}, "Takes control of a zipline seat. WASD to fly, Space up, Ctrl down")
+	ZiplineInfiniteFly.Silent = true
+	ZiplineInfiniteFly:Toggle(function(enabled)
+		if enabled then
+			if starting then
+				return
+			end
+			starting = true
+			local ok = start()
+			starting = false
+			if not ok then
+				selfDisable()
+			end
+		else
+			stop()
+		end
+	end)
+end)
+
+run(function()
+	local Emote = game:GetService("ReplicatedStorage")
+		.rbxts_include.node_modules["@rbxts"]
+		.net.out._NetManaged.Emote
+	local emoteOptions = {
+		"icy_delight",
+		"push_up_glasses",
+		"beach_vacation",
+		"beach_volley_ball",
+		"barbarian_rageblade",
+		"crab_dance",
+		"pirate_treasure",
+		"pillow_fight",
+		"dead_to_me",
+		"spirit_owl",
+		"void_knight_devourer",
+		"top_assassin",
+		"easter_bunny",
+		"yuzi_front_flip",
+		"rage_blade",
+		"tournament_winner",
+		"ice_skating",
+		"marshmallow",
+		"nightmare",
+		"contest",
+	}
+	local spawnEmotePrefab = addButton("Exploits", "SpawnEmotePrefab", false, {
+		{
+			type = "dropdown",
+			name = "Emote",
+			options = emoteOptions,
+			default = emoteOptions[1]
+		},
+	}, "Spawns stackable emote prefabs on your character")
+	spawnEmotePrefab.Silent = true
+	local function spawnPrefab()
+		Emote:InvokeServer({
+			emoteType = spawnEmotePrefab:Get("Emote"),
+		})
+	end
+	spawnEmotePrefab:Toggle(function(enabled)
+		if enabled then
+			spawnPrefab()
+			task.defer(function()
+				if spawnEmotePrefab.Enabled then
+					spawnEmotePrefab:_setEnabled(false)
+				end
+			end)
+		end
+	end)
+end)
+run(function()
+	local Emote = game:GetService("ReplicatedStorage")
+		.rbxts_include.node_modules["@rbxts"]
+		.net.out._NetManaged.Emote
+	local ARGS = {
+		emoteType = "icy_delight"
+	}
+	local running = false
+	local function removeEffect()
+		local char = player.Character
+		if char then
+			local icyEffect = char:FindFirstChild("IcyDelight")
+			if icyEffect then
+				icyEffect:Destroy()
+			end
+		end
+	end
+	local function startLoop()
+		if running then
+			return
+		end
+		running = true
+		Emote:InvokeServer(ARGS)
+		for i = 1, 2 do
+			task.spawn(function()
+				while running do
+					local anim = Instance.new("Animation")
+					anim.AnimationId = "rbxassetid://18235278774"
+					local loaded = game.Players.LocalPlayer.Character.Humanoid:LoadAnimation(anim)
+					loaded:Play(0, 0.0005, 1)
+					loaded.TimePosition = 4.8999999000064695
+					removeEffect()
+					game:GetService("RunService").PreRender:Wait()
+				end
+			end)
+		end
+	end
+	local function stopLoop()
+		running = false
+	end
+	local crasher = addButton("Exploits", "Client Crasher 1", false, nil, "Attempts to crash the server using the icy delight emote")
+	crasher:Toggle(function(enabled)
+		if enabled then
+			startLoop()
+		else
+			stopLoop()
+		end
+	end)
+end)
+run(function()
+	local unlocker = addButton("Client", "FPS Unlocker", false, {
+		{
+			type = "slider",
+			name = "FPS Cap",
+			min = 60,
+			max = 1000,
+			default = 240,
+			step = 10
+		},
+	}, "Removes the frame rate cap so the game can run above 60 FPS")
+	local active = false
+	local previousCap
+	local function applyCap(value)
+		if not setfpscap then
+			return
+		end
+		pcall(setfpscap, value)
+	end
+	unlocker:Toggle(function(enabled)
+		if enabled then
+			if not setfpscap then
+				if pushNotification then
+					pushNotification("FPS Unlocker: your executor has no setfpscap")
+				end
+				task.defer(function()
+					unlocker:_setEnabled(false)
+				end)
+				return
+			end
+			if not active then
+				previousCap = getfpscap and getfpscap() or 60
+			end
+			active = true
+			applyCap(unlocker:Get("FPS Cap"))
+		elseif active then
+			active = false
+			applyCap(previousCap or 60)
+		end
+	end)
+	unlocker:OnChange(function(_, key, value)
+		if key == "FPS Cap" and active then
+			applyCap(value)
+		end
+	end)
+end)
+
+run(function()
+	local ReplicatedStorage = game:GetService("ReplicatedStorage")
+	local replicate = replicatesignal and (clonefunction and clonefunction(replicatesignal) or replicatesignal) or nil
+	local networkOwner = (getgenv and getgenv().isnetworkowner) or isnetworkowner
+	local session = 0
+	local rayParams = RaycastParams.new()
+	rayParams.FilterType = Enum.RaycastFilterType.Include
+	rayParams.FilterDescendantsInstances = {
+		Workspace:FindFirstChild("Map")
+	}
+	local directions = {
+		Vector3.new(1, 0, 0),
+		Vector3.new(0, 0, 1),
+		Vector3.new(- 1, 0, 0),
+		Vector3.new(0, 0, - 1),
+	}
+	local antiFlag = addButton("Exploits", "AntiFlag", false, nil, "Puts you back on the ground when the server flags you in the air")
+	local function notify(message)
+		if pushNotification then
+			pushNotification("AntiFlag: " .. message)
+		end
+	end
+	local function findGround(position)
+		local hits = {}
+		for _, direction in ipairs(directions) do
+			for step = 1, 18 do
+				local result = Workspace:Raycast(
+					position + Vector3.new(0, 500, 0) + direction * step, Vector3.new(0, - 1000, 0), rayParams)
+				if result then
+					table.insert(hits, result.Position)
+				end
+			end
+		end
+		table.sort(hits, function(a, b)
+			local distanceA = (Vector3.new(position.X, a.Y, position.Z) - a).Magnitude
+			local distanceB = (Vector3.new(position.X, b.Y, position.Z) - b).Magnitude
+			return distanceA < distanceB
+		end)
+		return hits[1]
+	end
+	local function getSeat()
+		local seat
+		pcall(function()
+			seat = ReplicatedStorage.Assets.Effects.snowball_rider.Handle.Seat
+		end)
+		return seat
+	end
+	local function updateRayParams()
+		local map = Workspace:FindFirstChild("Map")
+		local character = player.Character
+		if map then
+			rayParams.FilterType = Enum.RaycastFilterType.Include
+			rayParams.FilterDescendantsInstances = {
+				map
+			}
+		else
+			rayParams.FilterType = Enum.RaycastFilterType.Exclude
+			rayParams.FilterDescendantsInstances = character and {
+				character
+			} or {}
+		end
+	end
+	local function run_loop(mySession)
+		local seat = getSeat()
+		if not seat then
+			notify("seat not found in this game")
+			task.defer(function()
+				antiFlag:_setEnabled(false)
+			end)
+			return
+		end
+		local flagged = false
+		local function destroyWeld()
+			pcall(replicate, seat.RemoteDestroySeatWeld)
+		end
+		while session == mySession do
+			updateRayParams()
+			local character = player.Character
+			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+			local root = character and character:FindFirstChild("HumanoidRootPart")
+			if character and humanoid and humanoid.Health > 0 then
+				local grounded = root and Workspace:Raycast(root.Position, Vector3.new(0, - 1000, 0), rayParams)
+				if root and not networkOwner(root) and not grounded then
+					root.AssemblyLinearVelocity = Vector3.zero
+					flagged = true
+					humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+					pcall(replicate, seat.RemoteCreateSeatWeld, humanoid)
+				elseif flagged and (not root or networkOwner(root)) then
+					if root then
+						local ground = findGround(root.Position)
+						if ground then
+							notify("Teleported.")
+							root.AssemblyLinearVelocity = Vector3.new(0, 2.5, 0)
+							root.CFrame = CFrame.lookAlong(ground + Vector3.new(0, 2.5, 0), root.CFrame.LookVector)
+						end
+					end
+					destroyWeld()
+					flagged = false
+				end
+			elseif flagged then
+				destroyWeld()
+				flagged = false
+			end
+			task.wait()
+		end
+		if flagged then
+			destroyWeld()
+		end
+	end
+	antiFlag:Toggle(function(enabled)
+		session += 1
+		if not enabled then
+			return
+		end
+		if not replicate or not networkOwner then
+			notify("your executor is missing replicatesignal or isnetworkowner")
+			task.defer(function()
+				antiFlag:_setEnabled(false)
+			end)
+			return
+		end
+		task.spawn(run_loop, session)
+	end)
+end)
+run(function()
+	local Knit
+	local environment = _G
+	if type(getgenv) == "function" then
+		pcall(function()
+			environment = getgenv()
+		end)
+	end
+	local globalNetworkOwner = environment and environment.isnetworkowner
+	local function notify(name, message)
+		if pushNotification then
+			pushNotification(name .. ": " .. message)
+		end
+	end
+	local function resolveKnit()
+		if Knit then
+			return Knit
+		end
+		local ok, result = pcall(function()
+			return debug.getupvalue(require(player.PlayerScripts.TS.knit).setup, 9)
+		end)
+		if ok and type(result) == "table" and result.Controllers then
+			Knit = result
+			return Knit
+		end
+		for i = 1, 24 do
+			local ok2, res2 = pcall(function()
+				return debug.getupvalue(require(player.PlayerScripts.TS.knit).setup, i)
+			end)
+			if ok2 and type(res2) == "table" and res2.Controllers then
+				Knit = res2
+				return Knit
+			end
+		end
+		return Knit
+	end
+	task.spawn(function()
+		local deadline = os.clock() + 30
+		while not resolveKnit() and os.clock() < deadline do
+			task.wait(0.5)
+		end
+	end)
+	local bedwars = setmetatable({}, {
+		__index = function(self, key)
+			local knit = resolveKnit()
+			local controller = knit and knit.Controllers and knit.Controllers[key]
+			if controller ~= nil then
+				rawset(self, key, controller)
+			end
+			return controller
+		end,
+	})
+	local function waitForController(name, timeout)
+		local deadline = os.clock() + (timeout or 10)
+		local controller = bedwars[name]
+		while not controller and os.clock() < deadline do
+			task.wait(0.25)
+			controller = bedwars[name]
+		end
+		return controller
+	end
+	local function isNetOwner(part)
+		if not part then
+			return false
+		end
+		if type(globalNetworkOwner) == "function" then
+			local ok, result = pcall(globalNetworkOwner, part)
+			if ok and type(result) == "boolean" then
+				return result
+			end
+		end
+		if type(isnetworkowner) == "function" then
+			local ok, result = pcall(isnetworkowner, part)
+			if ok and type(result) == "boolean" then
+				return result
+			end
+		end
+		if type(getnetworkowner) == "function" then
+			local ok, owner = pcall(getnetworkowner, part)
+			if ok then
+				if owner == nil then
+					return false
+				end
+				return owner == player
+			end
+		end
+		return true
+	end
+	local function isModuleOn(name)
+		local found = modules[name]
+		return found ~= nil and found.Enabled
+	end
+	run(function()
+		local sprint = addButton("Combat", "Sprint", false, nil, "Sets your sprinting to true.")
+		local original
+		local controllerRef
+		local characterConnection
+		local function unhook()
+			if controllerRef and original then
+				controllerRef.stopSprinting = original
+				pcall(function()
+					controllerRef:stopSprinting()
+				end)
+			end
+			original = nil
+			controllerRef = nil
+			if characterConnection then
+				characterConnection:Disconnect()
+				characterConnection = nil
+			end
+		end
+		sprint:Toggle(function(enabled)
+			if not enabled then
+				unhook()
+				return
+			end
+			task.spawn(function()
+				local controller = waitForController("SprintController", 15)
+				if not sprint.Enabled or original then
+					return
+				end
+				if not controller then
+					notify("Sprint", "SprintController not found")
+					task.defer(function()
+						sprint:_setEnabled(false)
+					end)
+					return
+				end
+				controllerRef = controller
+				original = controller.stopSprinting
+				local real = original
+				controller.stopSprinting = function(...)
+					local result = real(...)
+					controller:startSprinting()
+					return result
+				end
+				controller:stopSprinting()
+				characterConnection = player.CharacterAdded:Connect(function()
+					task.delay(0.1, function()
+						if controllerRef then
+							pcall(function()
+								controllerRef:stopSprinting()
+							end)
+						end
+					end)
+				end)
+			end)
+		end)
+	end)
+	run(function()
+		local infiniteJump = addButton("Movement", "InfiniteJump", false, nil, "Hold space to float upward")
+		local connection
+		local wasHeld = false
+		local function stop()
+			if connection then
+				connection:Disconnect()
+				connection = nil
+			end
+			wasHeld = false
+		end
+		infiniteJump:Toggle(function(enabled)
+			stop()
+			if not enabled then
+				return
+			end
+			connection = RunService.PreSimulation:Connect(function()
+				if isModuleOn("Fly") then
+					return
+				end
+				local character = player.Character
+				local root = character and character.PrimaryPart
+				local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+				if not root or not humanoid then
+					return
+				end
+				if UserInputService:GetFocusedTextBox() then
+					return
+				end
+				if not isNetOwner(root) then
+					return
+				end
+				local held = UserInputService:IsKeyDown(Enum.KeyCode.Space) or UserInputService:IsKeyDown(Enum.KeyCode.ButtonA)
+				if not held then
+					wasHeld = false
+					return
+				end
+				if not wasHeld then
+					wasHeld = true
+					pcall(function()
+						humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+					end)
+				end
+				local velocity = root.AssemblyLinearVelocity
+				if velocity.Y < 35 then
+					root.AssemblyLinearVelocity = Vector3.new(velocity.X, 35, velocity.Z)
+				end
+			end)
+		end)
+	end)
+	run(function()
+		local spider = addButton("Movement", "Spider", false, {
+			{
+				type = "slider",
+				name = "Climb Speed",
+				min = 5,
+				max = 80,
+				default = 30,
+				step = 1
+			},
+		}, "Climb walls by pressing against them. With Phase on, hold Shift while going up to stop clipping through the wall")
+		local connection
+		local rayParams = RaycastParams.new()
+		rayParams.RespectCanCollide = true
+		local function stop()
+			if connection then
+				connection:Disconnect()
+				connection = nil
+			end
+		end
+		spider:Toggle(function(enabled)
+			stop()
+			if not enabled then
+				return
+			end
+			connection = RunService.PreSimulation:Connect(function()
+				if isModuleOn("Fly") then
+					return
+				end
+				local character = player.Character
+				local root = character and character.PrimaryPart
+				local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+				if not root or not humanoid then
+					return
+				end
+				if not isNetOwner(root) then
+					return
+				end
+				local direction = humanoid.MoveDirection
+				if direction.Magnitude < 0.1 then
+					return
+				end
+				rayParams.FilterDescendantsInstances = {
+					character,
+					Workspace.CurrentCamera
+				}
+				rayParams.CollisionGroup = root.CollisionGroup
+				if Workspace:Raycast(root.Position, direction.Unit * 3, rayParams) then
+					local velocity = root.AssemblyLinearVelocity
+					root.AssemblyLinearVelocity = Vector3.new(velocity.X, spider:Get("Climb Speed"), velocity.Z)
+					pcall(function()
+						humanoid:ChangeState(Enum.HumanoidStateType.Climbing)
+					end)
+				end
+			end)
+		end)
+	end)
+	run(function()
+		local phase = addButton("Movement", "Phase", false, nil, "Lets you walk through walls. With Spider on, hold Shift while going up to stop clipping through")
+		local connection
+		local lastCharacter
+		local saved = {}
+		local function restoreParts()
+			for part, value in pairs(saved) do
+				if part and part.Parent then
+					part.CanCollide = value
+				end
+			end
+			table.clear(saved)
+		end
+		local function shiftHeld()
+			return UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) and not UserInputService:GetFocusedTextBox()
+		end
+		phase:Toggle(function(enabled)
+			if connection then
+				connection:Disconnect()
+				connection = nil
+			end
+			if not enabled then
+				restoreParts()
+				lastCharacter = nil
+				return
+			end
+			connection = RunService.Stepped:Connect(function()
+				local character = player.Character
+				if not character then
+					return
+				end
+				if character ~= lastCharacter then
+					table.clear(saved)
+					lastCharacter = character
+				end
+				if isModuleOn("Spider") and shiftHeld() then
+					restoreParts()
+					return
+				end
+				for _, part in ipairs(character:GetDescendants()) do
+					if part:IsA("BasePart") then
+						if saved[part] == nil then
+							saved[part] = part.CanCollide
+						end
+						part.CanCollide = false
+					end
+				end
+			end)
+		end)
+	end)
+	run(function()
+		local noFall = addButton("Movement", "NoFall", false, nil, "Prevents taking fall damage")
+		local groundHit
+		local simConnection
+		local charConnection
+		local killed = {}
+		local function disableStateEvents()
+			if not getconnections then
+				return
+			end
+			local character = player.Character
+			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+			if not humanoid then
+				return
+			end
+			for _, connection in getconnections(humanoid.StateChanged) do
+				pcall(function()
+					if connection.Disable then
+						connection:Disable()
+					end
+					table.insert(killed, connection)
+				end)
+			end
+		end
+		local function reEnableStateEvents()
+			if not getconnections then
+				return
+			end
+			for _, connection in ipairs(killed) do
+				pcall(function()
+					if connection.Enable then
+						connection:Enable()
+					end
+				end)
+			end
+			table.clear(killed)
+		end
+		local function stop()
+			if simConnection then
+				simConnection:Disconnect()
+				simConnection = nil
+			end
+			if charConnection then
+				charConnection:Disconnect()
+				charConnection = nil
+			end
+			reEnableStateEvents()
+		end
+		local function start()
+			stop()
+			if not groundHit then
+				local ok, result = pcall(function()
+					return bedwars.Handler:Get("GroundHit")
+				end)
+				groundHit = ok and result or nil
+			end
+			disableStateEvents()
+			local previous = 0
+			simConnection = RunService.PostSimulation:Connect(function()
+				local character = player.Character
+				local root = character and character.PrimaryPart
+				if not root then
+					return
+				end
+				local humanoid = character:FindFirstChildOfClass("Humanoid")
+				if not humanoid then
+					return
+				end
+				local velocity = root.Velocity
+				if previous < - 45 then
+					root.Velocity = Vector3.new(0, 2.5, 0)
+					humanoid:ChangeState(Enum.HumanoidStateType.Landed)
+					RunService.PreRender:Wait()
+					root.Velocity = velocity
+					if groundHit then
+						pcall(function()
+							groundHit:Fire("SendToServer", nil, Vector3.new(0, previous, 0), Workspace:GetServerTimeNow())
+						end)
+					end
+				end
+				previous = velocity.Y
+			end)
+			charConnection = player.CharacterAdded:Connect(function(newCharacter)
+				local humanoid = newCharacter:WaitForChild("Humanoid", 5)
+				if humanoid then
+					task.wait(0.5)
+					if noFall.Enabled then
+						disableStateEvents()
+					end
+				end
+			end)
+		end
+		noFall:Toggle(function(enabled)
+			if enabled then
+				start()
+			else
+				stop()
+			end
+		end)
+	end)
+	run(function()
+		local autoClicker = addButton("Combat", "Auto Clicker", false, {
+			{
+				type = "slider",
+				name = "CPS",
+				min = 1,
+				max = 50,
+				default = 8,
+				step = 1
+			},
+			{
+				type = "toggle",
+				name = "Mouse Down Only",
+				default = false
+			},
+			{
+				type = "toggle",
+				name = "Ignore GUI",
+				default = true
+			},
+		}, "Automatically swings your sword")
+		local GuiService = game:GetService("GuiService")
+		local thread
+		local function guiBlocks(object)
+			if not object or not object.Parent or not object.Visible then
+				return false
+			end
+			if object.AbsoluteSize.X <= 0 or object.AbsoluteSize.Y <= 0 then
+				return false
+			end
+			if object:IsA("GuiButton") or object:IsA("TextBox") then
+				return true
+			end
+			if object.Active then
+				return true
+			end
+			if object:IsA("ImageLabel") or object:IsA("ImageButton") then
+				if object.Image ~= "" and object.ImageTransparency < 0.9 then
+					return true
+				end
+			elseif object:IsA("Frame") or object:IsA("ScrollingFrame") then
+				if object.BackgroundTransparency < 0.9 then
+					return true
+				end
+			end
+			return false
+		end
+		local function overGui()
+			local gui = player:FindFirstChild("PlayerGui")
+			if not gui then
+				return false
+			end
+			local mouse = UserInputService:GetMouseLocation()
+			local inset = GuiService:GetGuiInset()
+			for _, object in ipairs(gui:GetGuiObjectsAtPosition(mouse.X, mouse.Y)) do
+				if guiBlocks(object) then
+					return true
+				end
+			end
+			for _, object in ipairs(gui:GetGuiObjectsAtPosition(mouse.X + inset.X, mouse.Y + inset.Y)) do
+				if guiBlocks(object) then
+					return true
+				end
+			end
+			return false
+		end
+		autoClicker:Toggle(function(enabled)
+			if thread then
+				task.cancel(thread)
+				thread = nil
+			end
+			if not enabled then
+				return
+			end
+			thread = task.spawn(function()
+				while autoClicker.Enabled do
+					local controller = bedwars.SwordController
+					if controller and controller.swingSwordAtMouse then
+						local shouldSwing = true
+						if autoClicker:Get("Mouse Down Only") then
+							shouldSwing = UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
+						end
+						if shouldSwing and autoClicker:Get("Ignore GUI") and overGui() then
+							shouldSwing = false
+						end
+						if shouldSwing then
+							pcall(function()
+								controller:swingSwordAtMouse()
+							end)
+						end
+					end
+					task.wait(1 / math.max(autoClicker:Get("CPS"), 1))
+				end
+			end)
+		end)
+	end)
+	run(function()
+		local noClickDelay = addButton("Combat", "NoClickDelay", false, nil, "Attempts to reset local attack cooldown timers")
+		local connection
+		local keys = {
+			"_lastAttackTime",
+			"lastAttackTime",
+			"_lastClickTime",
+			"lastClickTime",
+			"_lastSwingTime",
+			"lastSwingTime",
+			"_nextAttackTime",
+			"nextAttackTime",
+			"_swingCooldown",
+			"swingCooldown",
+			"attackCooldown",
+			"clickCooldown",
+			"_cooldown",
+			"cooldown",
+			"_lastSwing",
+			"lastSwing",
+		}
+		local controllerNames = {
+			"CombatController",
+			"WeaponController",
+			"MeleeController",
+			"SwordController",
+			"CombatService",
+			"PvPController",
+		}
+		local function reset()
+			for _, controllerName in ipairs(controllerNames) do
+				local ok, controller = pcall(function()
+					return bedwars[controllerName]
+				end)
+				if ok and controller then
+					for _, key in ipairs(keys) do
+						pcall(function()
+							if controller[key] ~= nil then
+								controller[key] = 0
+							end
+						end)
+					end
+				end
+			end
+			local character = player.Character
+			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+			if humanoid then
+				pcall(function()
+					humanoid:SetAttribute("AttackCooldown", 0)
+					humanoid:SetAttribute("ClickDelay", 0)
+					humanoid:SetAttribute("SwingCooldown", 0)
+					humanoid:SetAttribute("MeleeCooldown", 0)
+					humanoid:SetAttribute("LastAttackTime", 0)
+				end)
+			end
+		end
+		noClickDelay:Toggle(function(enabled)
+			if connection then
+				connection:Disconnect()
+				connection = nil
+			end
+			if not enabled then
+				return
+			end
+			reset()
+			connection = RunService.Heartbeat:Connect(reset)
+		end)
+	end)
+	run(function()
+		local freezeFlag = addButton("Misc", "AntiFreezeFlag", false, nil, "Blocks the anticheat from flagging you when your tab freezes")
+		local ReplicatedStorage = game:GetService("ReplicatedStorage")
+		local remote
+		local hooked = false
+		local original
+		task.spawn(function()
+			local ok, result = pcall(function()
+				return ReplicatedStorage
+					:WaitForChild("rbxts_include", 30)
+					:WaitForChild("node_modules", 30)
+					:WaitForChild("@rbxts", 30)
+					:WaitForChild("net", 30)
+					:WaitForChild("out", 30)
+					:WaitForChild("_NetManaged", 30)
+					:WaitForChild("TabFreezeAnticheat_ClientToServerReport", 30)
+			end)
+			if ok and result then
+				remote = result
+			else
+				notify("AntiFreezeFlag", "remote not found")
+			end
+		end)
+		local function install()
+			if hooked then
+				return
+			end
+			if not hookmetamethod then
+				notify("AntiFreezeFlag", "your executor has no hookmetamethod")
+				return
+			end
+			hooked = true
+			original = hookmetamethod(game, "__namecall", function(self, ...)
+				if freezeFlag.Enabled and self == remote then
+					local method = getnamecallmethod()
+					if method == "FireServer" or method == "InvokeServer" then
+						return
+					end
+				end
+				return original(self, ...)
+			end)
+		end
+		freezeFlag:Toggle(function(enabled)
+			if enabled then
+				install()
+			end
+		end)
+	end)
+end)
+run(function()
+	local DURATION = 1.5
+	local damageBoost = addButton("Movement", "Damage Boost", false, {
+		{
+			type = "slider",
+			name = "Boost Multiplier",
+			min = 1,
+			max = 2,
+			default = 1.5,
+			step = 0.1
+		},
+	}, "Taking knockback gives you a short time of extra speed.")
+	local connections = {}
+	local boostEnd = 0
+	local hooked = false
+	local hookOriginal
+	local Event
+	pcall(function()
+		Event = game:GetService("ReplicatedStorage").rbxts_include.node_modules["@rbxts"].net.out._NetManaged.AckKnockback
+	end)
+	damageBoost.GetMultiplier = function()
+		if damageBoost.Enabled and os.clock() < boostEnd then
+			return damageBoost:Get("Boost Multiplier")
+		end
+		return 1
+	end
+	local function clear()
+		for _, connection in ipairs(connections) do
+			connection:Disconnect()
+		end
+		table.clear(connections)
+		boostEnd = 0
+	end
+	local function trigger()
+		boostEnd = os.clock() + DURATION
+	end
+	local function installHook()
+		if hooked or not Event or not hookmetamethod then
+			return
+		end
+		hooked = true
+		hookOriginal = hookmetamethod(game, "__namecall", function(self, ...)
+			if damageBoost.Enabled and self == Event and getnamecallmethod() == "FireServer" then
+				trigger()
+			end
+			return hookOriginal(self, ...)
+		end)
+	end
+	damageBoost:Toggle(function(enabled)
+		clear()
+		if not enabled then
+			return
+		end
+		installHook()
+		if Event then
+			pcall(function()
+				table.insert(connections, Event.OnClientEvent:Connect(trigger))
+			end)
+		end
+		table.insert(connections, RunService.Heartbeat:Connect(function()
+			if os.clock() >= boostEnd then
+				return
+			end
+			if modules.Fly and modules.Fly.Enabled then
+				return
+			end
+			if modules.Speed and modules.Speed.Enabled then
+				return
+			end
+			local character = player.Character
+			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+			local root = character and character:FindFirstChild("HumanoidRootPart")
+			if not humanoid or not root or humanoid.Health <= 0 then
+				return
+			end
+			local direction = Vector3.new(humanoid.MoveDirection.X, 0, humanoid.MoveDirection.Z)
+			if direction.Magnitude < 0.01 then
+				local look = Workspace.CurrentCamera.CFrame.LookVector
+				direction = Vector3.new(look.X, 0, look.Z)
+			end
+			if direction.Magnitude < 0.01 then
+				return
+			end
+			direction = direction.Unit
+			local speed = humanoid.WalkSpeed * damageBoost:Get("Boost Multiplier")
+			local velocity = root.AssemblyLinearVelocity
+			root.AssemblyLinearVelocity = Vector3.new(direction.X * speed, velocity.Y, direction.Z * speed)
+		end))
+	end)
+end)
+run(function()
+	local Themes = {
+		Night = {
+			Ambient = Color3.fromRGB(10, 10, 20),
+			OutdoorAmbient = Color3.fromRGB(20, 20, 40),
+			Brightness = 0.8,
+			ClockTime = 0,
+			FogColor = Color3.fromRGB(8, 10, 25),
+			FogStart = 40,
+			FogEnd = 800,
+			Atmosphere = {
+				Density = 0.35,
+				Offset = 0,
+				Color = Color3.fromRGB(15, 20, 40),
+				Decay = Color3.fromRGB(10, 15, 30),
+				Glare = 0,
+				Haze = 1.5
+			},
+			Bloom = {
+				Intensity = 0.4,
+				Size = 20,
+				Threshold = 0.95
+			},
+			ColorCorrection = {
+				Brightness = - 0.02,
+				Contrast = 0.1,
+				Saturation = - 0.05,
+				TintColor = Color3.fromRGB(200, 210, 255)
+			}
+		},
+		Aurora = {
+			Ambient = Color3.fromRGB(30, 55, 85),
+			OutdoorAmbient = Color3.fromRGB(45, 80, 130),
+			Brightness = 1.4,
+			ClockTime = 0.5,
+			FogColor = Color3.fromRGB(45, 90, 130),
+			FogStart = 60,
+			FogEnd = 1200,
+			Atmosphere = {
+				Density = 0.3,
+				Offset = 0,
+				Color = Color3.fromRGB(120, 200, 180),
+				Decay = Color3.fromRGB(80, 180, 160),
+				Glare = 0.2,
+				Haze = 1.2
+			},
+			Bloom = {
+				Intensity = 0.6,
+				Size = 24,
+				Threshold = 0.9
+			},
+			ColorCorrection = {
+				Brightness = 0.05,
+				Contrast = 0.15,
+				Saturation = 0.25,
+				TintColor = Color3.fromRGB(180, 255, 220)
+			}
+		},
+		Sunset = {
+			Ambient = Color3.fromRGB(95, 55, 40),
+			OutdoorAmbient = Color3.fromRGB(140, 80, 50),
+			Brightness = 1.6,
+			ClockTime = 17.5,
+			FogColor = Color3.fromRGB(200, 110, 70),
+			FogStart = 40,
+			FogEnd = 900,
+			Atmosphere = {
+				Density = 0.4,
+				Offset = 0,
+				Color = Color3.fromRGB(240, 140, 80),
+				Decay = Color3.fromRGB(180, 90, 40),
+				Glare = 0.3,
+				Haze = 2.2
+			},
+			Bloom = {
+				Intensity = 0.5,
+				Size = 22,
+				Threshold = 0.95
+			},
+			ColorCorrection = {
+				Brightness = 0.03,
+				Contrast = 0.12,
+				Saturation = 0.2,
+				TintColor = Color3.fromRGB(255, 190, 140)
+			}
+		},
+		Cyberpunk = {
+			Ambient = Color3.fromRGB(60, 10, 90),
+			OutdoorAmbient = Color3.fromRGB(120, 20, 160),
+			Brightness = 1.2,
+			ClockTime = 1,
+			FogColor = Color3.fromRGB(60, 10, 100),
+			FogStart = 30,
+			FogEnd = 700,
+			Atmosphere = {
+				Density = 0.5,
+				Offset = 0.1,
+				Color = Color3.fromRGB(160, 40, 220),
+				Decay = Color3.fromRGB(80, 20, 140),
+				Glare = 0.4,
+				Haze = 2.5
+			},
+			Bloom = {
+				Intensity = 1,
+				Size = 30,
+				Threshold = 0.8
+			},
+			ColorCorrection = {
+				Brightness = - 0.02,
+				Contrast = 0.3,
+				Saturation = 0.4,
+				TintColor = Color3.fromRGB(255, 100, 255)
+			}
+		},
+		BloodMoon = {
+			Ambient = Color3.fromRGB(60, 10, 10),
+			OutdoorAmbient = Color3.fromRGB(120, 15, 15),
+			Brightness = 0.9,
+			ClockTime = 0,
+			FogColor = Color3.fromRGB(60, 5, 5),
+			FogStart = 40,
+			FogEnd = 800,
+			Atmosphere = {
+				Density = 0.45,
+				Offset = 0,
+				Color = Color3.fromRGB(140, 20, 20),
+				Decay = Color3.fromRGB(80, 5, 5),
+				Glare = 0.25,
+				Haze = 2
+			},
+			Bloom = {
+				Intensity = 0.6,
+				Size = 24,
+				Threshold = 0.9
+			},
+			ColorCorrection = {
+				Brightness = - 0.05,
+				Contrast = 0.25,
+				Saturation = 0.3,
+				TintColor = Color3.fromRGB(255, 80, 80)
+			}
+		},
+		DeepOcean = {
+			Ambient = Color3.fromRGB(15, 45, 80),
+			OutdoorAmbient = Color3.fromRGB(25, 70, 120),
+			Brightness = 1,
+			ClockTime = 14,
+			FogColor = Color3.fromRGB(20, 70, 120),
+			FogStart = 20,
+			FogEnd = 450,
+			Atmosphere = {
+				Density = 0.65,
+				Offset = 0,
+				Color = Color3.fromRGB(40, 110, 170),
+				Decay = Color3.fromRGB(20, 60, 110),
+				Glare = 0.1,
+				Haze = 2.8
+			},
+			Bloom = {
+				Intensity = 0.4,
+				Size = 22,
+				Threshold = 0.95
+			},
+			ColorCorrection = {
+				Brightness = - 0.05,
+				Contrast = 0.15,
+				Saturation = 0.1,
+				TintColor = Color3.fromRGB(120, 200, 255)
+			}
+		},
+		Void = {
+			Ambient = Color3.fromRGB(5, 5, 10),
+			OutdoorAmbient = Color3.fromRGB(10, 10, 20),
+			Brightness = 0.4,
+			ClockTime = 0,
+			FogColor = Color3.fromRGB(0, 0, 5),
+			FogStart = 10,
+			FogEnd = 350,
+			Atmosphere = {
+				Density = 0.75,
+				Offset = 0,
+				Color = Color3.fromRGB(20, 10, 40),
+				Decay = Color3.fromRGB(10, 5, 25),
+				Glare = 0,
+				Haze = 3.5
+			},
+			Bloom = {
+				Intensity = 0.8,
+				Size = 30,
+				Threshold = 0.85
+			},
+			ColorCorrection = {
+				Brightness = - 0.1,
+				Contrast = 0.35,
+				Saturation = - 0.5,
+				TintColor = Color3.fromRGB(90, 60, 160)
+			}
+		},
+		GoldenHour = {
+			Ambient = Color3.fromRGB(120, 80, 40),
+			OutdoorAmbient = Color3.fromRGB(200, 140, 70),
+			Brightness = 2,
+			ClockTime = 17,
+			FogColor = Color3.fromRGB(230, 170, 100),
+			FogStart = 60,
+			FogEnd = 1100,
+			Atmosphere = {
+				Density = 0.35,
+				Offset = 0,
+				Color = Color3.fromRGB(255, 200, 120),
+				Decay = Color3.fromRGB(220, 150, 70),
+				Glare = 0.35,
+				Haze = 2
+			},
+			Bloom = {
+				Intensity = 0.55,
+				Size = 24,
+				Threshold = 0.9
+			},
+			ColorCorrection = {
+				Brightness = 0.04,
+				Contrast = 0.12,
+				Saturation = 0.25,
+				TintColor = Color3.fromRGB(255, 210, 150)
+			}
+		},
+		Foggy = {
+			Ambient = Color3.fromRGB(120, 130, 140),
+			OutdoorAmbient = Color3.fromRGB(160, 170, 180),
+			Brightness = 1.6,
+			ClockTime = 6.5,
+			FogColor = Color3.fromRGB(190, 200, 210),
+			FogStart = 15,
+			FogEnd = 250,
+			Atmosphere = {
+				Density = 0.8,
+				Offset = 0,
+				Color = Color3.fromRGB(220, 225, 235),
+				Decay = Color3.fromRGB(180, 190, 200),
+				Glare = 0.15,
+				Haze = 4
+			},
+			Bloom = {
+				Intensity = 0.35,
+				Size = 20,
+				Threshold = 0.95
+			},
+			ColorCorrection = {
+				Brightness = 0.02,
+				Contrast = 0.05,
+				Saturation = - 0.2,
+				TintColor = Color3.fromRGB(210, 220, 230)
+			}
+		}
+	}
+	local module = addButton("Render", "Atmosphere", false, {
+		{
+			type = "dropdown",
+			name = "Theme",
+			default = "None",
+			options = {
+				"None",
+				"Night",
+				"Aurora",
+				"Sunset",
+				"Cyberpunk",
+				"BloodMoon",
+				"DeepOcean",
+				"Void",
+				"GoldenHour",
+				"Foggy"
+			}
+		},
+		{
+			type = "toggle",
+			name = "Disable Shadows",
+			default = false
+		}
+	}, "Changes the world's atmosphere with preset themes.")
+	local original
+	local effects = {}
+	local function clearEffects()
+		for _, effect in ipairs(effects) do
+			if effect and effect.Parent then
+				effect:Destroy()
+			end
+		end
+		table.clear(effects)
+	end
+	local function restore()
+		clearEffects()
+		if not original then
+			return
+		end
+		for property, value in pairs(original) do
+			Lighting[property] = value
+		end
+		original = nil
+	end
+	local function apply()
+		if not module.Enabled or not original then
+			return
+		end
+		clearEffects()
+		local theme = Themes[module:Get("Theme")]
+		if theme then
+			for property, value in pairs(theme) do
+				if property ~= "Atmosphere" and property ~= "Bloom" and property ~= "ColorCorrection" then
+					Lighting[property] = value
+				end
+			end
+			if theme.Atmosphere then
+				local effect = Instance.new("Atmosphere")
+				for property, value in pairs(theme.Atmosphere) do
+					effect[property] = value
+				end
+				effect.Parent = Lighting
+				table.insert(effects, effect)
+			end
+			if theme.Bloom then
+				local effect = Instance.new("BloomEffect")
+				for property, value in pairs(theme.Bloom) do
+					effect[property] = value
+				end
+				effect.Parent = Lighting
+				table.insert(effects, effect)
+			end
+			if theme.ColorCorrection then
+				local effect = Instance.new("ColorCorrectionEffect")
+				for property, value in pairs(theme.ColorCorrection) do
+					effect[property] = value
+				end
+				effect.Parent = Lighting
+				table.insert(effects, effect)
+			end
+		else
+			for property, value in pairs(original) do
+				if property ~= "GlobalShadows" then
+					Lighting[property] = value
+				end
+			end
+		end
+		if module:Get("Disable Shadows") then
+			Lighting.GlobalShadows = false
+		else
+			Lighting.GlobalShadows = original.GlobalShadows
+		end
+	end
+	module:OnEnable(function()
+		original = {
+			Ambient = Lighting.Ambient,
+			OutdoorAmbient = Lighting.OutdoorAmbient,
+			Brightness = Lighting.Brightness,
+			ClockTime = Lighting.ClockTime,
+			FogColor = Lighting.FogColor,
+			FogStart = Lighting.FogStart,
+			FogEnd = Lighting.FogEnd,
+			GlobalShadows = Lighting.GlobalShadows
+		}
+		apply()
+	end)
+	module:OnDisable(restore)
+	module:OnChange(apply)
+end)
+run(function()
+	local module = addButton("Render", "Breadcrumbs", false, {
+		{
+			type = "slider",
+			name = "Lifetime",
+			default = 0.8,
+			min = 0.05,
+			max = 5,
+			step = 0.05
+		},
+		{
+			type = "slider",
+			name = "Transparency",
+			default = 0.2,
+			min = 0,
+			max = 1,
+			step = 0.05
+		},
+		{
+			type = "color",
+			name = "Color",
+			default = Color3.fromRGB(0, 255, 255)
+		},
+		{
+			type = "dropdown",
+			name = "Shape",
+			default = "Line",
+			options = {
+				"Line",
+				"Taper",
+				"Diamond"
+			}
+		}
+	}, "Leaves a smooth fading line behind you.")
+	local trail
+	local rootPart
+	local attachment0
+	local attachment1
+	local characterConnection
+	local function cleanupTrail()
+		if trail then
+			trail:Destroy()
+			trail = nil
+		end
+		if attachment0 then
+			attachment0:Destroy()
+			attachment0 = nil
+		end
+		if attachment1 then
+			attachment1:Destroy()
+			attachment1 = nil
+		end
+		rootPart = nil
+	end
+	local function updateTrail()
+		if not trail then
+			return
+		end
+		trail.Lifetime = module:Get("Lifetime")
+		trail.Transparency = NumberSequence.new(module:Get("Transparency"))
+		trail.Color = ColorSequence.new(module:Get("Color"))
+		local shape = module:Get("Shape")
+		if shape == "Line" then
+			trail.WidthScale = NumberSequence.new(1)
+		elseif shape == "Taper" then
+			trail.WidthScale = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1),
+				NumberSequenceKeypoint.new(1, 0)
+			})
+		else
+			trail.WidthScale = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0),
+				NumberSequenceKeypoint.new(0.5, 1),
+				NumberSequenceKeypoint.new(1, 0)
+			})
+		end
+	end
+	local function createTrail(newRoot)
+		cleanupTrail()
+		if not newRoot or not newRoot.Parent then
+			return
+		end
+		rootPart = newRoot
+		attachment0 = Instance.new("Attachment")
+		attachment0.Name = "NoxBreadcrumbAttachment0"
+		attachment0.Position = Vector3.new(0, 0.05, 0)
+		attachment0.Parent = rootPart
+		attachment1 = Instance.new("Attachment")
+		attachment1.Name = "NoxBreadcrumbAttachment1"
+		attachment1.Position = Vector3.new(0, 0.10, 0)
+		attachment1.Parent = rootPart
+		trail = Instance.new("Trail")
+		trail.Name = "NoxBreadcrumbs"
+		trail.Attachment0 = attachment0
+		trail.Attachment1 = attachment1
+		trail.FaceCamera = true
+		trail.MinLength = 0.05
+		trail.Enabled = true
+		trail.Parent = rootPart
+		updateTrail()
+	end
+	local function start()
+		cleanupTrail()
+		if characterConnection then
+			characterConnection:Disconnect()
+			characterConnection = nil
+		end
+		local character = player.Character
+		local existingRoot = character and character:FindFirstChild("HumanoidRootPart")
+		if existingRoot then
+			createTrail(existingRoot)
+		end
+		characterConnection = player.CharacterAdded:Connect(function(characterModel)
+			task.spawn(function()
+				local newRoot = characterModel:WaitForChild("HumanoidRootPart", 8)
+				if module.Enabled and newRoot then
+					createTrail(newRoot)
+				end
+			end)
+		end)
+	end
+	local function stop()
+		if characterConnection then
+			characterConnection:Disconnect()
+			characterConnection = nil
+		end
+		cleanupTrail()
+	end
+	module:OnEnable(start)
+	module:OnDisable(stop)
+	module:OnChange(updateTrail)
+end)
+fitRootToContent(false)
+updateScale()
+updateNameBox()
+renderProfileList()
+setGuiVisible(config.visible ~= false)
+initialized = true
+requestSave()
+if pushNotification then
+	pushNotification("Loaded profile " .. currentProfile)
+end
